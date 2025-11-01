@@ -1,0 +1,147 @@
+package org.example;
+
+import org.apache.calcite.config.Lex;
+import org.apache.calcite.plan.RelOptUtil;
+import org.apache.calcite.rel.RelNode;
+import org.apache.calcite.rel.type.RelDataType;
+import org.apache.calcite.rel.type.RelDataTypeFactory;
+import org.apache.calcite.rel.type.RelDataTypeSystem;
+import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.schema.Table;
+import org.apache.calcite.schema.impl.AbstractTable;
+import org.apache.calcite.sql.*;
+import org.apache.calcite.sql.ddl.SqlColumnDeclaration;
+import org.apache.calcite.sql.ddl.SqlCreateTable;
+import org.apache.calcite.sql.parser.SqlParseException;
+import org.apache.calcite.sql.parser.SqlParser;
+import org.apache.calcite.sql.parser.ddl.SqlDdlParserImpl;
+import org.apache.calcite.sql.type.SqlTypeFactoryImpl;
+import org.apache.calcite.sql.type.SqlTypeName;
+import org.apache.calcite.sql.validate.SqlConformanceEnum;
+import org.apache.calcite.tools.*;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
+public class App
+{
+    private static SchemaPlus rootSchema;
+
+    public static void main( String[] args )
+    {
+
+        // Start with an empty schema and add tables when parsing the schema.
+        rootSchema = Frameworks.createRootSchema(true);
+        RelDataTypeFactory typeFactory = new SqlTypeFactoryImpl(RelDataTypeSystem.DEFAULT);
+
+        String ddl = "";
+        try {
+            ddl = Files.readString(Paths.get("tpch.schema.sql"), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        String[] ddl_statements = ddl.split(";");
+        System.out.println(ddl_statements.length);
+
+        SqlParser.Config ddl_config = SqlParser.config()
+                .withParserFactory(SqlDdlParserImpl.FACTORY)
+                .withConformance(SqlConformanceEnum.MYSQL_5)
+                .withLex(Lex.MYSQL);
+
+        SqlParser ddl_parser = null;
+
+        for (String statement : ddl_statements) {
+            ddl_parser = SqlParser.create(statement.trim(), ddl_config);
+            SqlNode sqlNode = null;
+            try {
+                sqlNode = ddl_parser.parseStmt();
+            } catch (SqlParseException e) {
+                throw new RuntimeException(e);
+            }
+            if (sqlNode instanceof SqlCreateTable createTable) {
+//                System.out.println(createTable.name);
+                String tableName = createTable.name.getSimple();
+                System.out.println(tableName);
+                SqlNodeList columnList = createTable.columnList;
+                RelDataTypeFactory.Builder builder = typeFactory.builder();
+                for (SqlNode column : columnList) {
+                    if (!(column instanceof SqlColumnDeclaration)) {
+                        System.out.println("Unexpected column type: " + column.getClass().getSimpleName());
+                        continue;
+                    }
+                    SqlColumnDeclaration colDecl = (SqlColumnDeclaration) column;
+                    String columnName = colDecl.name.getSimple().toUpperCase();
+                    SqlDataTypeSpec typeSpec = colDecl.dataType;
+                    String typeName = typeSpec.getTypeName().getSimple().toLowerCase();
+                    switch (typeName) {
+                        case "integer":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.INTEGER));
+                            break;
+                        case "char":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.CHAR));
+                            break;
+                        case "varchar":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.VARCHAR, 255));
+                            break;
+                        case "double":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DOUBLE));
+                            break;
+                        case "timestamp":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.TIMESTAMP));
+                            break;
+                        case "decimal":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DECIMAL));
+                            break;
+                        case "date":
+                            builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DATE));
+                            break;
+                        default:
+                            throw new RuntimeException("Unknown type: " + typeName);
+                    }
+                }
+                RelDataType rowType = builder.build();
+                // TODO(mfd) : Probably we need our own table implementation.
+                Table table = new AbstractTable() {
+                    @Override
+                    public RelDataType getRowType(RelDataTypeFactory typeFactory) {
+                        return rowType;
+                    }
+                };
+                // Finally, add the table to the schema.
+                rootSchema.add(tableName.toUpperCase(), table);
+                System.out.println("Table added: " + tableName);
+            }
+        }
+
+        // Config object that tells the planner how to behave
+        FrameworkConfig config = Frameworks.newConfigBuilder()
+                .defaultSchema(rootSchema)
+                .build();
+
+        Planner planner = Frameworks.getPlanner(config);
+
+
+        String sql = "select l_orderkey from lineitem";
+        SqlNode parsedQuery = null;
+
+        try {
+            parsedQuery = planner.parse(sql);
+            System.out.println("Parsed SQL : \n" + parsedQuery.toString());
+            SqlNode validatedSQL = planner.validate(parsedQuery);
+            RelNode relTree = planner.rel(validatedSQL).rel;
+            System.out.println("Rel tree : \n" + RelOptUtil.toString(relTree));
+            UexprTransformerVisitor transformer = new UexprTransformerVisitor();
+            transformer.go(relTree);
+            // Uexpr uexpr = transformer.transform(relTree);
+            Uexpr uexpr = new Uexpr(validatedSQL);
+            uexpr = new Uexpr(relTree);
+            // System.out.println("Uexpr : \n" + uexpr.toString());
+        } catch (SqlParseException | ValidationException | RelConversionException e) {
+            throw new RuntimeException(e);
+        }
+
+    }
+}
