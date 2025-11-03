@@ -1,0 +1,11 @@
+package org.example.uexpr;
+
+// See "5.1 Built-in Rule Verifier" in "WeTune" paper
+public enum UExprKind {
+    TABLE, // R(t) - a table relation (multiplicity of tuple t in R)
+    MULTIPLY, // e1 x e2 x ...
+    ADD, // e1 + e2 + ...
+    SUMMATION, // Σ{x,y,...}(e) - unbounded summation
+    PREDICATE, // [p] - converts boolean predicate to 0 or 1
+    DISTINCT // ||e|| - converts any positive count to 1
+}
