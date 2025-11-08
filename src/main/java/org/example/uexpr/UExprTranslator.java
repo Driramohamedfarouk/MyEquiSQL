@@ -94,14 +94,18 @@ public class UExprTranslator {
      */
     private UExpr translateFilter(LogicalFilter filter) {
         // child first
+        // The input of the filter is on which set of tables we're going to apply the filter.
+        System.out.println(filter.getInput());
+        System.out.println(filter.getInput().getRelTypeName());
         UExpr child = translateNode(filter.getInput());
         String childVar = nodeToVar.get(filter.getInput());
+        System.out.println("childVar: " + childVar);
 
         nodeToVar.put(filter, childVar);
 
         RexNode condition = filter.getCondition();
         String predicateStr = simplifyPredicate(condition, childVar);
-        UExprPredicate predicate = new UExprPredicate(predicateStr);
+        UExprPredicate predicate = new UExprPredicate(predicateStr, filter);
 
         // Build: child x [predicate]
         return new UExprProduct(child, predicate);
@@ -164,6 +168,7 @@ public class UExprTranslator {
         // simple substitutions to make it more readable
         // replace $0, $1, etc. with field references
         // we should probably track schema info
+        // TODO(mfd) : probably change this to attribute names for easier debugging.
         str = str.replaceAll("\\$0", tupleVar + ".field0");
         str = str.replaceAll("\\$1", tupleVar + ".field1");
         str = str.replaceAll("\\$2", tupleVar + ".field2");

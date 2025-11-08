@@ -1,14 +1,18 @@
 package org.example.uexpr;
 
+import org.apache.calcite.rel.logical.LogicalFilter;
+
 import java.util.Collections;
 import java.util.List;
 
 public class UExprPredicate implements UExpr {
     // storing the predicate as a string for now. Is this sufficient?
     private final String predicate;
+    public final LogicalFilter filter;
 
-    public UExprPredicate(String predicate) {
+    public UExprPredicate(String predicate, LogicalFilter filter) {
         this.predicate = predicate;
+        this.filter = filter;
     }
 
     public String getPredicate() {

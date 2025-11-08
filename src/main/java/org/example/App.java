@@ -1,5 +1,6 @@
 package org.example;
 
+import com.microsoft.z3.ArithExpr;
 import org.apache.calcite.config.Lex;
 import org.apache.calcite.plan.RelOptUtil;
 import org.apache.calcite.rel.RelNode;
@@ -19,6 +20,9 @@ import org.apache.calcite.sql.type.SqlTypeFactoryImpl;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.apache.calcite.sql.validate.SqlConformanceEnum;
 import org.apache.calcite.tools.*;
+import org.example.uexpr.UExpr;
+import org.example.uexpr.UExpr2SMT;
+import org.example.uexpr.UExprTranslator;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -124,7 +128,7 @@ public class App
         Planner planner = Frameworks.getPlanner(config);
 
 
-        String sql = "select l_orderkey from lineitem";
+        String sql = "select * from ( select * from lineitem where l_quantity = 10 and l_discount > 0)";
         SqlNode parsedQuery = null;
 
         try {
@@ -133,12 +137,18 @@ public class App
             SqlNode validatedSQL = planner.validate(parsedQuery);
             RelNode relTree = planner.rel(validatedSQL).rel;
             System.out.println("Rel tree : \n" + RelOptUtil.toString(relTree));
-            UexprTransformerVisitor transformer = new UexprTransformerVisitor();
-            transformer.go(relTree);
-            // Uexpr uexpr = transformer.transform(relTree);
-            Uexpr uexpr = new Uexpr(validatedSQL);
-            uexpr = new Uexpr(relTree);
-            // System.out.println("Uexpr : \n" + uexpr.toString());
+
+            UExprTranslator translator = new UExprTranslator();
+            UExpr uexpr = translator.translate(relTree);
+            System.out.println("UExpr : \n" + uexpr.toString());
+
+            UExpr2SMT uexpr2smt = new UExpr2SMT();
+            ArithExpr expr = uexpr2smt.translate(uexpr);
+
+            // TODO(mfd) : Z3 printer is a Prefix Notation, we may look to write
+            //  it in normal infix notation. Easy to find ready implementation.
+            System.out.println("SMT Expr : \n" + expr.toString());
+
         } catch (SqlParseException | ValidationException | RelConversionException e) {
             throw new RuntimeException(e);
         }
