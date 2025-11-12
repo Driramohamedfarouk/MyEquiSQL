@@ -128,7 +128,11 @@ public class App
         Planner planner = Frameworks.getPlanner(config);
 
 
-        String sql = "select * from ( select * from lineitem where l_quantity = 10 and l_discount > 0)";
+        // String sql = "select * from ( select * from lineitem where l_quantity = 10 and l_discount > 0)";
+        String sql = "select DISTINCT  * from lineitem where l_quantity = 10 and l_discount > 0";
+
+        // String sql = "select l_orderkey, count(*) from lineitem where l_quantity = 10 and l_discount > 0 GROUP BY l_orderkey";
+//        sql = "select * from orders where exists (select * from lineitem where l_orderkey = o_orderkey and l_discount > 0)";
         SqlNode parsedQuery = null;
 
         try {

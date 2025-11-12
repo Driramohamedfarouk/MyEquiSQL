@@ -89,6 +89,15 @@ public class UExpr2SMT {
         return f;
     }
 
+    ArithExpr transformDistinct(UExprDistinct uexpr) {
+        if (uexpr.children().size() != 1) {
+            throw new UnsupportedOperationException("Distinct should have only one child");
+        }
+        ArithExpr child = translate(uexpr.children().get(0));
+        BoolExpr z3_cond = z3_ctx.mkGt(child, z3_ctx.mkInt(0));
+        return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+    }
+
     public ArithExpr translate(UExpr uexpr) {
         // The translation should be recursive.
         System.out.println("UExpr: " + uexpr.toString());
@@ -104,6 +113,8 @@ public class UExpr2SMT {
                 return transformAdd(uexpr);
             case MULTIPLY:
                 return transformMul(uexpr);
+            case DISTINCT:
+                return transformDistinct((UExprDistinct) uexpr);
         }
         return null;
     }

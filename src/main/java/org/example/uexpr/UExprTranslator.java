@@ -1,12 +1,16 @@
 package org.example.uexpr;
 
 import org.apache.calcite.rel.RelNode;
+import org.apache.calcite.rel.core.AggregateCall;
 import org.apache.calcite.rel.core.TableScan;
+import org.apache.calcite.rel.logical.LogicalAggregate;
 import org.apache.calcite.rel.logical.LogicalFilter;
+import org.apache.calcite.rel.logical.LogicalJoin;
 import org.apache.calcite.rel.logical.LogicalProject;
 import org.apache.calcite.rex.RexNode;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -59,6 +63,19 @@ public class UExprTranslator {
                 break;
             case "LogicalProject":
                 result = translateProject((LogicalProject) node);
+                break;
+            case "LogicalAggregate":
+                // This could be just a distinct statement or an Aggregate statememt
+                LogicalAggregate agg = (LogicalAggregate) node;
+                System.out.println("Aggregate: " + agg.toString());
+                System.out.println("Aggregate: " + agg.getInput().toString());
+                List <AggregateCall> calls = agg.getAggCallList();
+                if (calls.isEmpty()) {
+                    System.out.println("Aggregate: distinct");
+                    result = translateDistinct(agg);
+                } else {
+                    throw new UnsupportedOperationException("Aggregate with functions not supported yet.");
+                }
                 break;
             default:
                 throw new UnsupportedOperationException("Node type not supported: " + relType);
@@ -175,6 +192,21 @@ public class UExprTranslator {
         str = str.replaceAll("\\$3", tupleVar + ".field3");
 
         return str;
+    }
+
+    public UExpr translateDistinct(LogicalAggregate distinct) {
+        // it depends on the type of the join.
+        // We will handle Inner join only for now
+        // Get the child
+        RelNode child = distinct.getInput();
+        System.out.println("Child: " + child.toString());
+        UExpr childExpr = translateNode(child);
+        System.out.println("Child expr: " + childExpr.toString());
+        String childVar = nodeToVar.get(child);
+        System.out.println("Child var: " + childVar);
+        UExprDistinct uExprDistinct = new UExprDistinct(childExpr);
+        System.out.println("Distinct: " + uExprDistinct.toString());
+        return uExprDistinct;
     }
 
     public void reset() {
