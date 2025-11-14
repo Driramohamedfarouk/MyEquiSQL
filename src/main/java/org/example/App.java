@@ -27,14 +27,48 @@ import org.example.uexpr.UExprTranslator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class App
 {
     private static SchemaPlus rootSchema;
+    private static Planner planner;
+
+    public static ArithExpr SQL2ArithExpr(String sql) {
+        SqlNode parsedQuery = null;
+        ArithExpr res = null;
+        try {
+            parsedQuery = planner.parse(sql);
+            System.out.println("Parsed SQL : \n" + parsedQuery.toString());
+            SqlNode validatedSQL = planner.validate(parsedQuery);
+            RelNode relTree = planner.rel(validatedSQL).rel;
+            System.out.println("Rel tree : \n" + RelOptUtil.toString(relTree));
+
+            UExprTranslator translator = new UExprTranslator();
+            UExpr uexpr = translator.translate(relTree);
+            System.out.println("UExpr : \n" + uexpr.toString());
+
+            UExpr2SMT uexpr2smt = new UExpr2SMT();
+            res = uexpr2smt.translate(uexpr);
+
+            // Reset the planner
+            planner.close();
+            planner.reset();
+
+        } catch (SqlParseException | ValidationException | RelConversionException e) {
+            throw new RuntimeException(e);
+        }
+        return res;
+    }
 
     public static void main( String[] args )
     {
+
+        // TODO(mfd) : Add a command line argument to specify the SQL files and the schema file.
+        String schemaFile = "tpch/tpch.schema.sql";
+        String sqlFile1 = "tpch/q1.sql";
+        String sqlFile2 = "tpch/q2.sql";
 
         // Start with an empty schema and add tables when parsing the schema.
         rootSchema = Frameworks.createRootSchema(true);
@@ -42,7 +76,7 @@ public class App
 
         String ddl = "";
         try {
-            ddl = Files.readString(Paths.get("tpch.schema.sql"), StandardCharsets.UTF_8);
+            ddl = Files.readString(Paths.get(schemaFile), StandardCharsets.UTF_8);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -125,42 +159,26 @@ public class App
                 .defaultSchema(rootSchema)
                 .build();
 
-        Planner planner = Frameworks.getPlanner(config);
+         planner = Frameworks.getPlanner(config);
 
 
-        // String sql = "select * from ( select * from lineitem where l_quantity = 10 and l_discount > 0)";
-        // String sql = "select DISTINCT * from lineitem where l_quantity = 10 and l_discount > 0";
-//        String sql = "select * from lineitem where NOT EXISTS (select * from orders where o_orderkey = l_orderkey)";
-
-//         String sql = "select l_orderkey, count(*) from lineitem where l_quantity = 10 and l_discount > 0 GROUP BY l_orderkey";
-//        String sql = "select l_orderkey from lineitem where l_quantity = 10 and l_discount > 0";
-        String sql = "select * from lineitem where l_quantity = 10 " +
-                "UNION ALL " +
-                "select * from lineitem where l_quantity = 11";
-//        sql = "select * from orders where exists (select * from lineitem where l_orderkey = o_orderkey and l_discount > 0)";
-        SqlNode parsedQuery = null;
-
+        String sql1 = null;
+        String sql2 = null;
         try {
-            parsedQuery = planner.parse(sql);
-            System.out.println("Parsed SQL : \n" + parsedQuery.toString());
-            SqlNode validatedSQL = planner.validate(parsedQuery);
-            RelNode relTree = planner.rel(validatedSQL).rel;
-            System.out.println("Rel tree : \n" + RelOptUtil.toString(relTree));
-
-            UExprTranslator translator = new UExprTranslator();
-            UExpr uexpr = translator.translate(relTree);
-            System.out.println("UExpr : \n" + uexpr.toString());
-
-            UExpr2SMT uexpr2smt = new UExpr2SMT();
-            ArithExpr expr = uexpr2smt.translate(uexpr);
-
-            // TODO(mfd) : Z3 printer is a Prefix Notation, we may look to write
-            //  it in normal infix notation. Easy to find ready implementation.
-            System.out.println("SMT Expr : \n" + expr.toString());
-
-        } catch (SqlParseException | ValidationException | RelConversionException e) {
+            sql1 = Files.readString(Path.of(sqlFile1));
+            sql2 = Files.readString(Path.of(sqlFile2));
+        } catch (IOException e) {
             throw new RuntimeException(e);
         }
+
+        ArithExpr expr1 = SQL2ArithExpr(sql1);
+        ArithExpr expr2 = SQL2ArithExpr(sql2);
+
+
+        // TODO(mfd) : Z3 printer is a Prefix Notation, we may look to write
+        //  it in normal infix notation. Easy to find ready implementation.
+        System.out.println("SMT Expr : \n" + expr1.toString());
+        System.out.println("SMT Expr : \n" + expr2.toString());
 
     }
 }
