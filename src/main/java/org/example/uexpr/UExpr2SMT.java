@@ -14,6 +14,9 @@ public class UExpr2SMT {
     Sort tuple_sort;
 
     public Map<String, FuncDecl> rel_funcdecls;
+    // This represent the single tuple to verify at this scope.
+    // it will have the name "t",
+    Expr tuple;
 
     /*
     These functions for each attribute, takes a tuple as input and returns
@@ -21,11 +24,12 @@ public class UExpr2SMT {
      */
     public Map<String, FuncDecl> attributes;
 
-    public UExpr2SMT() {
-        this.z3_ctx = new Context();
+    public UExpr2SMT(Context context) {
+        this.z3_ctx = context;
         this.tuple_sort = z3_ctx.mkUninterpretedSort("Tuple");
         this.rel_funcdecls = new HashMap<>();
         this.attributes = new HashMap<>();
+        this.tuple = z3_ctx.mkConst("t", tuple_sort);
     }
 
     ArithExpr transformAdd(UExpr uexpr) {
@@ -84,7 +88,7 @@ public class UExpr2SMT {
             rel = z3_ctx.mkFuncDecl(table.getTableName(), tuple_sort, z3_ctx.getIntSort());
             rel_funcdecls.put(table.getTableName(), rel);
         }
-        ArithExpr f = (ArithExpr) rel.apply(z3_ctx.mkConst(table.getTupleVar(), tuple_sort));
+        ArithExpr f = (ArithExpr) rel.apply(tuple);
         System.out.println("Func Apply : " + f.toString());
         return f;
     }
@@ -100,7 +104,7 @@ public class UExpr2SMT {
 
     public ArithExpr translate(UExpr uexpr) {
         // The translation should be recursive.
-        System.out.println("UExpr: " + uexpr.toString());
+//        System.out.println("UExpr: " + uexpr.toString());
         switch (uexpr.kind()) {
             case TABLE:
                 // Transform to uninterpreted function of the relation

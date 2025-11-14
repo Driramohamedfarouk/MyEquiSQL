@@ -1,6 +1,6 @@
 package org.example;
 
-import com.microsoft.z3.ArithExpr;
+import com.microsoft.z3.*;
 import org.apache.calcite.config.Lex;
 import org.apache.calcite.plan.RelOptUtil;
 import org.apache.calcite.rel.RelNode;
@@ -8,6 +8,7 @@ import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rel.type.RelDataTypeFactory;
 import org.apache.calcite.rel.type.RelDataTypeSystem;
 import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.schema.Statistic;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.schema.impl.AbstractTable;
 import org.apache.calcite.sql.*;
@@ -29,11 +30,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.Set;
 
 public class App
 {
     private static SchemaPlus rootSchema;
     private static Planner planner;
+    private static Context context;
+    private static UExpr2SMT uexpr2smt;
 
     public static ArithExpr SQL2ArithExpr(String sql) {
         SqlNode parsedQuery = null;
@@ -49,7 +54,6 @@ public class App
             UExpr uexpr = translator.translate(relTree);
             System.out.println("UExpr : \n" + uexpr.toString());
 
-            UExpr2SMT uexpr2smt = new UExpr2SMT();
             res = uexpr2smt.translate(uexpr);
 
             // Reset the planner
@@ -171,6 +175,12 @@ public class App
             throw new RuntimeException(e);
         }
 
+        context = new Context();
+        uexpr2smt = new UExpr2SMT(context);
+
+//        sql1 = "select * from lineitem";
+//        sql2 = "select * from orders";
+
         ArithExpr expr1 = SQL2ArithExpr(sql1);
         ArithExpr expr2 = SQL2ArithExpr(sql2);
 
@@ -180,5 +190,41 @@ public class App
         System.out.println("SMT Expr : \n" + expr1.toString());
         System.out.println("SMT Expr : \n" + expr2.toString());
 
+        uexpr2smt.rel_funcdecls.forEach((k, v) -> {
+            System.out.println(k + " : " + v.toString());
+        });
+
+
+        BoolExpr finalformula = context.mkDistinct(expr1, expr2);
+
+        Z3variableCollector collector = new Z3variableCollector();
+
+        Set<Expr<?>> vars = new HashSet<>();
+        collector.collectVariables(finalformula, vars);
+
+
+
+        System.out.println("\nVariables involved:");
+        for (Expr<?> v : vars) {
+            System.out.println("- " + v + " : " + v.getSort());
+        }
+
+        System.out.println("\nSMT Formula : \n" + finalformula.toString());
+
+        Solver solver = context.mkSolver();
+
+        solver.add(finalformula);
+
+        Status status = solver.check();
+
+        System.out.println("SMT Result : " + status);
+
+        if (status == Status.SATISFIABLE) {
+            System.out.println("The two queries are not equivalent.");
+        } else if (status == Status.UNSATISFIABLE) {
+            System.out.println("The two queries are equivalent.");
+        } else {
+            System.out.println("Z3 could not figure out if the two queries are equivalent or not.");
+        }
     }
 }
