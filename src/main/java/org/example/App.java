@@ -129,9 +129,14 @@ public class App
 
 
         // String sql = "select * from ( select * from lineitem where l_quantity = 10 and l_discount > 0)";
-        String sql = "select DISTINCT  * from lineitem where l_quantity = 10 and l_discount > 0";
+        // String sql = "select DISTINCT * from lineitem where l_quantity = 10 and l_discount > 0";
+//        String sql = "select * from lineitem where NOT EXISTS (select * from orders where o_orderkey = l_orderkey)";
 
-        // String sql = "select l_orderkey, count(*) from lineitem where l_quantity = 10 and l_discount > 0 GROUP BY l_orderkey";
+//         String sql = "select l_orderkey, count(*) from lineitem where l_quantity = 10 and l_discount > 0 GROUP BY l_orderkey";
+//        String sql = "select l_orderkey from lineitem where l_quantity = 10 and l_discount > 0";
+        String sql = "select * from lineitem where l_quantity = 10 " +
+                "UNION ALL " +
+                "select * from lineitem where l_quantity = 11";
 //        sql = "select * from orders where exists (select * from lineitem where l_orderkey = o_orderkey and l_discount > 0)";
         SqlNode parsedQuery = null;
 

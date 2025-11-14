@@ -3,10 +3,7 @@ package org.example.uexpr;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.core.AggregateCall;
 import org.apache.calcite.rel.core.TableScan;
-import org.apache.calcite.rel.logical.LogicalAggregate;
-import org.apache.calcite.rel.logical.LogicalFilter;
-import org.apache.calcite.rel.logical.LogicalJoin;
-import org.apache.calcite.rel.logical.LogicalProject;
+import org.apache.calcite.rel.logical.*;
 import org.apache.calcite.rex.RexNode;
 
 import java.util.HashMap;
@@ -77,6 +74,9 @@ public class UExprTranslator {
                     throw new UnsupportedOperationException("Aggregate with functions not supported yet.");
                 }
                 break;
+            case "LogicalUnion":
+                 result = translateUnion((LogicalUnion) node);
+                 break;
             default:
                 throw new UnsupportedOperationException("Node type not supported: " + relType);
         }
@@ -207,6 +207,20 @@ public class UExprTranslator {
         UExprDistinct uExprDistinct = new UExprDistinct(childExpr);
         System.out.println("Distinct: " + uExprDistinct.toString());
         return uExprDistinct;
+    }
+
+    public UExpr translateUnion(LogicalUnion union) {
+        RelNode child1 = union.getInputs().get(0);
+        RelNode child2 = union.getInputs().get(1);
+        UExpr child1Expr = translateNode(child1);
+        UExpr child2Expr = translateNode(child2);
+        UExpr uexpr = new UExprAdd(child1Expr, child2Expr);
+        // XXX(mfd): For now Q1 UNION Q2 is the same as DISTINCT( Q1 UNION ALL Q2).
+        //  is there a simpler way to duplicate free UNION ???
+        if (!union.all) {
+            uexpr = new UExprDistinct(uexpr);
+        }
+        return uexpr;
     }
 
     public void reset() {
