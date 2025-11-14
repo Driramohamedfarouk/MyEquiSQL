@@ -1,6 +1,13 @@
 package org.example;
 
-import com.microsoft.z3.*;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.Set;
+
 import org.apache.calcite.config.Lex;
 import org.apache.calcite.plan.RelOptUtil;
 import org.apache.calcite.rel.RelNode;
@@ -8,10 +15,11 @@ import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rel.type.RelDataTypeFactory;
 import org.apache.calcite.rel.type.RelDataTypeSystem;
 import org.apache.calcite.schema.SchemaPlus;
-import org.apache.calcite.schema.Statistic;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.schema.impl.AbstractTable;
-import org.apache.calcite.sql.*;
+import org.apache.calcite.sql.SqlDataTypeSpec;
+import org.apache.calcite.sql.SqlNode;
+import org.apache.calcite.sql.SqlNodeList;
 import org.apache.calcite.sql.ddl.SqlColumnDeclaration;
 import org.apache.calcite.sql.ddl.SqlCreateTable;
 import org.apache.calcite.sql.parser.SqlParseException;
@@ -20,18 +28,21 @@ import org.apache.calcite.sql.parser.ddl.SqlDdlParserImpl;
 import org.apache.calcite.sql.type.SqlTypeFactoryImpl;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.apache.calcite.sql.validate.SqlConformanceEnum;
-import org.apache.calcite.tools.*;
+import org.apache.calcite.tools.FrameworkConfig;
+import org.apache.calcite.tools.Frameworks;
+import org.apache.calcite.tools.Planner;
+import org.apache.calcite.tools.RelConversionException;
+import org.apache.calcite.tools.ValidationException;
 import org.example.uexpr.UExpr;
 import org.example.uexpr.UExpr2SMT;
 import org.example.uexpr.UExprTranslator;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashSet;
-import java.util.Set;
+import com.microsoft.z3.ArithExpr;
+import com.microsoft.z3.BoolExpr;
+import com.microsoft.z3.Context;
+import com.microsoft.z3.Expr;
+import com.microsoft.z3.Solver;
+import com.microsoft.z3.Status;
 
 public class App
 {
@@ -68,11 +79,22 @@ public class App
 
     public static void main( String[] args )
     {
+        if (args.length < 3) {
+            System.err.println("Usage: java Main <schemaFile> <sqlFile1> <sqlFile2>");
+            System.exit(1);
+        }
 
-        // TODO(mfd) : Add a command line argument to specify the SQL files and the schema file.
-        String schemaFile = "tpch/tpch.schema.sql";
-        String sqlFile1 = "tpch/q1.sql";
-        String sqlFile2 = "tpch/q2.sql";
+        String schemaFile = args[0];
+        String sqlFile1   = args[1];
+        String sqlFile2   = args[2];
+        System.out.println("Schema: " + schemaFile);
+        System.out.println("SQL1  : " + sqlFile1);
+        System.out.println("SQL2  : " + sqlFile2);
+
+        // // TODO(mfd) : Add a command line argument to specify the SQL files and the schema file.
+        // String schemaFile = "tpch/tpch.schema.sql";
+        // String sqlFile1 = "tpch/q1.sql";
+        // String sqlFile2 = "tpch/q2.sql";
 
         // Start with an empty schema and add tables when parsing the schema.
         rootSchema = Frameworks.createRootSchema(true);
