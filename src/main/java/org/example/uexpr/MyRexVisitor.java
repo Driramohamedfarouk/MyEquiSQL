@@ -42,7 +42,7 @@ class ArithExprHelper extends RexVisitorImpl<ArithExpr> {
         // FIXME(mfd) : We need to get the tuple variable name from the UExpr.
         //  For now we assume that the tuple variable is always called "t0".
         //   because we still do not handle unbounded summation.
-        ArithExpr res = (ArithExpr) z3_ctx.mkApp(col, this.visitor.uExpr2SMT.tuple);
+        ArithExpr res = (ArithExpr) z3_ctx.mkApp(col, this.visitor.uExpr2SMT.global_tuple);
         System.out.println("Res: " + res.toString());
         return res;
     }

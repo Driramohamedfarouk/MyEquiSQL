@@ -16,7 +16,7 @@ public class UExpr2SMT {
     public Map<String, FuncDecl> rel_funcdecls;
     // This represent the single tuple to verify at this scope.
     // it will have the name "t",
-    Expr tuple;
+    Expr global_tuple;
 
     /*
     These functions for each attribute, takes a tuple as input and returns
@@ -29,7 +29,7 @@ public class UExpr2SMT {
         this.tuple_sort = z3_ctx.mkUninterpretedSort("Tuple");
         this.rel_funcdecls = new HashMap<>();
         this.attributes = new HashMap<>();
-        this.tuple = z3_ctx.mkConst("t", tuple_sort);
+        this.global_tuple = z3_ctx.mkConst("t", tuple_sort);
     }
 
     ArithExpr transformAdd(UExpr uexpr) {
@@ -88,7 +88,7 @@ public class UExpr2SMT {
             rel = z3_ctx.mkFuncDecl(table.getTableName(), tuple_sort, z3_ctx.getIntSort());
             rel_funcdecls.put(table.getTableName(), rel);
         }
-        ArithExpr f = (ArithExpr) rel.apply(tuple);
+        ArithExpr f = (ArithExpr) rel.apply(global_tuple);
         System.out.println("Func Apply : " + f.toString());
         return f;
     }
@@ -119,7 +119,21 @@ public class UExpr2SMT {
                 return transformMul(uexpr);
             case DISTINCT:
                 return transformDistinct((UExprDistinct) uexpr);
+            case RAW_PREDICATE:
+                return transformRawEqPredicate((UExprRawPredicate) uexpr);
+            case SUMMATION:
+                // Assumes the Uexpr is already in Normalized form.
+                return translate(uexpr.children().get(0));
         }
         return null;
+    }
+
+    private ArithExpr transformRawEqPredicate(UExprRawPredicate uexpr) {
+        Expr t = z3_ctx.mkConst(uexpr.tupleName, tuple_sort);
+        FuncDecl attr = z3_ctx.mkFuncDecl(uexpr.attributeName, tuple_sort, tuple_sort);
+//        ArithExpr aoft = (ArithExpr) z3_ctx.mkApp(attr, t);
+        BoolExpr z3_cond = z3_ctx.mkEq(global_tuple, z3_ctx.mkApp(attr, t));
+        // TODO(mfd) : Create a helper Bool2ArithExpr function.
+        return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
     }
 }

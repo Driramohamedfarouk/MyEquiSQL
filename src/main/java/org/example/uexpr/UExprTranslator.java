@@ -95,10 +95,12 @@ public class UExprTranslator {
     private UExpr translateTableScan(TableScan scan) {
         String tableName = scan.getTable().getQualifiedName().get(
                 scan.getTable().getQualifiedName().size() - 1);
-        String var = freshVar();
-        nodeToVar.put(scan, var);
+        // We don't need to create a fresh variable.
+        // We just need a single variable for the whole Uexpr.
+        // String var = freshVar();
+        // nodeToVar.put(scan, var);
 
-        return new UExprTable(tableName, var);
+        return new UExprTable(tableName, "t");
     }
 
     /**
@@ -138,15 +140,26 @@ public class UExprTranslator {
     private UExpr translateProject(LogicalProject project) {
         boolean isIdentity = isIdentityProjection(project);
 
-        if (!isIdentity) {
-            throw new UnsupportedOperationException("Only identity projections are supported currently.");
-        }
-
         // just pass through to child
-        UExpr child = translateNode(project.getInput());
+        UExpr input = translateNode(project.getInput());
         String childVar = nodeToVar.get(project.getInput());
         nodeToVar.put(project, childVar);
-        return child;
+        if (!isIdentity) {
+            System.out.println("Project: " + project.toString());
+            project.getProjects().forEach(proj -> {
+                System.out.println("Proj: " + proj.toString());
+            });
+            // What about we define a Tuple sort for each output schema
+            // Create a fuction that projects the columns in order.
+            // Here we need a fresh variable name.
+            String tupleVar = freshVar();
+            UExpr pred = new UExprRawPredicate(tupleVar, project.getRowType().getFieldNames().get(0));
+            input = new UExprProduct(input, pred);
+            UExpr child = new UExprSummation(tupleVar, input);
+            return child;
+        } else {
+            return input;
+        }
     }
 
     /**

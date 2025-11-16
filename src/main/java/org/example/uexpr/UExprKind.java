@@ -7,5 +7,6 @@ public enum UExprKind {
     ADD, // e1 + e2 + ...
     SUMMATION, // Σ{x,y,...}(e) - unbounded summation
     PREDICATE, // [p] - converts boolean predicate to 0 or 1
-    DISTINCT // ||e|| - converts any positive count to 1
+    DISTINCT, // ||e|| - converts any positive count to 1
+    RAW_PREDICATE
 }
