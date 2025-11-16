@@ -33,9 +33,7 @@ import org.apache.calcite.tools.Frameworks;
 import org.apache.calcite.tools.Planner;
 import org.apache.calcite.tools.RelConversionException;
 import org.apache.calcite.tools.ValidationException;
-import org.example.uexpr.UExpr;
-import org.example.uexpr.UExpr2SMT;
-import org.example.uexpr.UExprTranslator;
+import org.example.uexpr.*;
 
 import com.microsoft.z3.ArithExpr;
 import com.microsoft.z3.BoolExpr;
@@ -51,9 +49,9 @@ public class App
     private static Context context;
     private static UExpr2SMT uexpr2smt;
 
-    public static ArithExpr SQL2ArithExpr(String sql) {
+    public static UExpr SQL2UExpr(String sql) {
         SqlNode parsedQuery = null;
-        ArithExpr res = null;
+        UExpr uexpr = null;
         try {
             parsedQuery = planner.parse(sql);
             System.out.println("Parsed SQL : \n" + parsedQuery.toString());
@@ -62,10 +60,8 @@ public class App
             System.out.println("Rel tree : \n" + RelOptUtil.toString(relTree));
 
             UExprTranslator translator = new UExprTranslator();
-            UExpr uexpr = translator.translate(relTree);
+            uexpr = translator.translate(relTree);
             System.out.println("UExpr : \n" + uexpr.toString());
-
-            res = uexpr2smt.translate(uexpr);
 
             // Reset the planner
             planner.close();
@@ -74,7 +70,7 @@ public class App
         } catch (SqlParseException | ValidationException | RelConversionException e) {
             throw new RuntimeException(e);
         }
-        return res;
+        return uexpr;
     }
 
     public static void main( String[] args )
@@ -200,12 +196,41 @@ public class App
         context = new Context();
         uexpr2smt = new UExpr2SMT(context);
 
-//        sql1 = "select * from lineitem";
-//        sql2 = "select * from orders";
+        sql1 = "select l_quantity from (select l_quantity from lineitem where l_shipdate < l_commitdate)";
+        sql2 = "select l_quantity from lineitem where l_shipdate < l_commitdate";
 
-        ArithExpr expr1 = SQL2ArithExpr(sql1);
-        ArithExpr expr2 = SQL2ArithExpr(sql2);
+        UExpr uexpr1 = SQL2UExpr(sql1);
+//        System.out.println("SMT Expr : \n" + expr1.toString());
+//        System.exit(0);
+        UExpr uexpr2 = SQL2UExpr(sql2);
 
+        // First easy case:
+        // The two UExpression do do involve summation
+        ArithExpr expr1 = null;
+        ArithExpr expr2 = null;
+
+        if (uexpr1.kind() != UExprKind.SUMMATION && uexpr2.kind() != UExprKind.SUMMATION) {
+           expr1 = uexpr2smt.translate(uexpr1);
+           expr2 = uexpr2smt.translate(uexpr2);
+        } else if (uexpr1.kind() == UExprKind.SUMMATION && uexpr2.kind() == UExprKind.SUMMATION) {
+            // There is the second easy case in which both summations involve the same number of
+            // variables. Although for now we support only a single varible.
+            UExprSummation sum1 = (UExprSummation) uexpr1;
+            UExprSummation sum2 = (UExprSummation) uexpr2;
+            if (sum1.children().size() !=  sum2.children().size()) {
+                System.err.println("Cannot handle this case yet.");
+                System.exit(0);
+            }
+            expr1 = uexpr2smt.translate(sum1.children().get(0));
+            expr2 = uexpr2smt.translate(sum2.children().get(0));
+        } else {
+            // I don't know how to handle this case yet.
+            System.err.println("Cannot handle this case yet.");
+            System.exit(0);
+        }
+
+        assert expr1 != null;
+        assert expr2 != null;
 
         // TODO(mfd) : Z3 printer is a Prefix Notation, we may look to write
         //  it in normal infix notation. Easy to find ready implementation.
