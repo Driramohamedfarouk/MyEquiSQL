@@ -2,9 +2,12 @@ package org.example.uexpr;
 
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.core.AggregateCall;
+import org.apache.calcite.rel.core.JoinRelType;
 import org.apache.calcite.rel.core.TableScan;
 import org.apache.calcite.rel.logical.*;
 import org.apache.calcite.rex.RexNode;
+import org.apache.calcite.rex.RexSubQuery;
+import org.apache.calcite.sql.SqlKind;
 
 import java.util.HashMap;
 import java.util.List;
@@ -123,6 +126,18 @@ public class UExprTranslator {
         nodeToVar.put(filter, childVar);
 
         RexNode condition = filter.getCondition();
+        if (condition.getKind() == SqlKind.EXISTS) {
+            // child x || subquery ||
+            assert condition instanceof RexSubQuery;
+            RexSubQuery subquery = (RexSubQuery) condition;
+            // TODO(mfd) : since the subquery expression does not matter, and we only
+            //  care about whether the subquery is empty or not, we can simplify the
+            //  subquery transformation by considering that it is a
+            //   SELECT * FROM ;
+            //  Let's assume for now that the internal subquery is not an aggregation.
+            UExpr subqueryExpr = new UExprDistinct(translateNode(subquery.rel));
+            return new UExprProduct(child, subqueryExpr);
+        }
         String predicateStr = simplifyPredicate(condition, childVar);
         UExprPredicate predicate = new UExprPredicate(predicateStr, filter);
 
