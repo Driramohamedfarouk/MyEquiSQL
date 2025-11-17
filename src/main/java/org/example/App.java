@@ -33,7 +33,11 @@ import org.apache.calcite.tools.Frameworks;
 import org.apache.calcite.tools.Planner;
 import org.apache.calcite.tools.RelConversionException;
 import org.apache.calcite.tools.ValidationException;
-import org.example.uexpr.*;
+import org.example.uexpr.UExpr;
+import org.example.uexpr.UExpr2SMT;
+import org.example.uexpr.UExprKind;
+import org.example.uexpr.UExprSummation;
+import org.example.uexpr.UExprTranslator;
 
 import com.microsoft.z3.ArithExpr;
 import com.microsoft.z3.BoolExpr;
@@ -192,12 +196,14 @@ public class App
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+        System.out.println("sql1:" + sql1);
+        System.out.println("sql2:" + sql2);
 
         context = new Context();
         uexpr2smt = new UExpr2SMT(context);
 
-        sql1 = "select l_quantity from (select l_quantity from lineitem where l_shipdate < l_commitdate)";
-        sql2 = "select l_quantity from lineitem where l_shipdate < l_commitdate";
+        // sql1 = "select l_quantity from (select l_quantity from lineitem where l_shipdate < l_commitdate)";
+        // sql2 = "select l_quantity from lineitem where l_shipdate < l_commitdate";
 
         UExpr uexpr1 = SQL2UExpr(sql1);
 //        System.out.println("SMT Expr : \n" + expr1.toString());
