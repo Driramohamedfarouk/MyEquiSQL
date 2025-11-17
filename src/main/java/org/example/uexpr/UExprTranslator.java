@@ -204,24 +204,23 @@ public class UExprTranslator {
     private UExpr translateProject(LogicalProject project, TupleExpr tupleExpr) {
         boolean isIdentity = isIdentityProjection(project);
 
-        // just pass through to child
-        UExpr input = translateNode(project.getInput(), tupleExpr);
-        String childVar = nodeToVar.get(project.getInput());
-        nodeToVar.put(project, childVar);
         if (!isIdentity) {
             System.out.println("Project: " + project.toString());
-            project.getProjects().forEach(proj -> {
-                System.out.println("Proj: " + proj.toString());
-            });
+            // XXX(mfd) : We can support multi column projections by defining a function for each
+            //  collectioon of columns.
+            assert project.getProjects().size() == 1;
+            String tupleVar = freshVar();
+            UExpr input = translateNode(project.getInput(), new TupleExpr(tupleVar));
             // What about we define a Tuple sort for each output schema
             // Create a fuction that projects the columns in order.
             // Here we need a fresh variable name.
-            String tupleVar = freshVar();
-            UExpr pred = new UExprRawPredicate(tupleVar, project.getRowType().getFieldNames().get(0));
+            UExpr pred = new UExprRawPredicate(tupleVar, project.getRowType().getFieldNames().get(0), tupleExpr);
             input = new UExprProduct(input, pred);
             UExpr child = new UExprSummation(tupleVar, input);
             return child;
         } else {
+            UExpr input = translateNode(project.getInput(), tupleExpr);
+            String childVar = nodeToVar.get(project.getInput());
             return input;
         }
     }
