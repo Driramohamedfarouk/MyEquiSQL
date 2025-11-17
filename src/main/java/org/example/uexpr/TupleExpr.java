@@ -20,4 +20,13 @@ public class TupleExpr {
         this.tupleName = parentTupleName;
         this.attributeName = attributeName;
     }
+
+    @Override
+    public String toString() {
+        if (isRawTuple) {
+            return tupleName;
+        } else {
+            return attributeName + "(" + tupleName + ")";
+        }
+    }
 }
