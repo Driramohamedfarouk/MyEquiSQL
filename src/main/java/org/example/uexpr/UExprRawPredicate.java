@@ -8,11 +8,13 @@ public class UExprRawPredicate implements UExpr {
     public String predicate;
     public String tupleName;
     public String attributeName;
+    public TupleExpr tupleExpr;
     // [tupleName = attribute(t)]
-    public UExprRawPredicate(String tupleName, String attributeName) {
+    public UExprRawPredicate(String tupleName, String attributeName, TupleExpr tupleExpr) {
         this.tupleName = tupleName;
         this.attributeName = attributeName;
-        this.predicate = "t = " + attributeName + "(" + tupleName +")";
+        this.tupleExpr = tupleExpr;
+        this.predicate =  tupleExpr + " = " + attributeName + "(" + tupleName +")";
         System.out.println("Predicate: " + predicate);
     }
 

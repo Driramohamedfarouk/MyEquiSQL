@@ -12,6 +12,11 @@ public class UExprTable implements UExpr {
         this.tupleVar = tupleVar;
     }
 
+    public UExprTable(String tableName, TupleExpr tupleExpr) {
+        this.tableName = tableName;
+        this.tupleVar = tupleExpr.tupleName;
+    }
+
     public String getTableName() {
         return tableName;
     }

@@ -5,6 +5,9 @@ import org.apache.calcite.rel.core.AggregateCall;
 import org.apache.calcite.rel.core.JoinRelType;
 import org.apache.calcite.rel.core.TableScan;
 import org.apache.calcite.rel.logical.*;
+import org.apache.calcite.rel.type.RelDataTypeField;
+import org.apache.calcite.rex.RexCall;
+import org.apache.calcite.rex.RexInputRef;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexSubQuery;
 import org.apache.calcite.sql.SqlKind;
@@ -104,7 +107,7 @@ public class UExprTranslator {
         // String var = freshVar();
         // nodeToVar.put(scan, var);
 
-        return new UExprTable(tableName, "t");
+        return new UExprTable(tableName, tupleExpr);
     }
 
     /**
@@ -146,9 +149,44 @@ public class UExprTranslator {
             //  subquery transformation by considering that it is a
             //   SELECT * FROM ;
             //  Let's assume for now that the internal subquery is not an aggregation.
-            UExpr subqueryExpr = new UExprDistinct(translateNode(subquery.rel));
+            UExpr subqueryExpr = new UExprDistinct(translateNode(subquery.rel, tupleExpr));
             return new UExprProduct(child, subqueryExpr);
         }
+        if (condition.getKind() == SqlKind.IN) {
+            // child x || subquery || x not([IsNull(a(t))])
+            assert condition instanceof RexCall;
+            assert condition instanceof RexSubQuery;
+            RexCall call = (RexCall) condition;
+            assert call.getOperands().size() == 1;
+            RexNode lhs = call.getOperands().get(0);
+            assert lhs instanceof RexInputRef;
+            RexInputRef ref = (RexInputRef) lhs;
+            int index = ref.getIndex();
+
+            RelDataTypeField field = filter.getInput().getRowType().getFieldList().get(index);
+            String fieldName = field.getName();
+            System.out.println("Field name: " + fieldName);
+            // Start by first creating the IsNull(a(t)) predicate.
+            // The tuple name should be that of outer scope
+            UExprIsNullColPredicate isnull = new UExprIsNullColPredicate("t", fieldName);
+
+
+            RexSubQuery subquery = (RexSubQuery) condition;
+            System.out.println("Subquery: " + subquery.rel.toString());
+            // The tuple invloved in the subquery is a column reference
+            System.out.println("Subquery tuple: " + subquery.rel.getRowType().getFieldNames().get(0));
+            System.out.println("Subquery OP " + subquery.op);
+            System.out.println("Subquery operands " + ((RexSubQuery) condition).operands.size());
+            // XXX(mfd) : Assume only one level of subqueries for now.
+            assert tupleExpr.isRawTuple;
+            assert tupleExpr.tupleName.equals("t"); // HACKY
+            TupleExpr subqueryTuple = new TupleExpr("t", fieldName);
+            UExpr subqueryExpr = new UExprDistinct(translateNode(subquery.rel, subqueryTuple));
+
+            return new UExprProduct(child, subqueryExpr, isnull);
+        }
+
+        // This is the case of a simple predicate.
         String predicateStr = simplifyPredicate(condition, childVar);
         UExprPredicate predicate = new UExprPredicate(predicateStr, filter);
 
