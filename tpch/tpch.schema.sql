@@ -98,3 +98,13 @@ CREATE TABLE lineitem (
 --                           FOREIGN KEY (l_orderkey) REFERENCES orders (o_orderkey) ON DELETE CASCADE,
 --                           FOREIGN KEY (l_partkey, l_suppkey) REFERENCES partsupp (ps_partkey, ps_suppkey) ON DELETE CASCADE
 );
+
+
+CREATE TABLE vector (
+                          v1    integer        NOT NULL,
+                          v2    integer        NOT NULL,
+                          v3    integer        NOT NULL,
+                          v4    integer        NOT NULL,
+                          PRIMARY KEY (v1)
+--                           FOREIGN KEY (c_nationkey) REFERENCES nation (n_nationkey) ON DELETE CASCADE
+);
