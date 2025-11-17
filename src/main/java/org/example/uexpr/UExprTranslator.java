@@ -25,12 +25,13 @@ public class UExprTranslator {
     private int varCounter = 0;
     private final Map<RelNode, UExpr> nodeToExpr = new HashMap<>();
     private final Map<RelNode, String> nodeToVar = new HashMap<>();
+    TupleExpr defaultTupleExpr = new TupleExpr("t");
 
     /**
      * Translate a RelNode tree to a U-expression.
      */
     public UExpr translate(RelNode root) {
-        return translateNode(root);
+        return translateNode(root, defaultTupleExpr);
     }
 
     /**
@@ -45,7 +46,7 @@ public class UExprTranslator {
         return "t" + (varCounter++);
     }
 
-    private UExpr translateNode(RelNode node) {
+    private UExpr translateNode(RelNode node, TupleExpr tupleExpr ) {
         // Check cache
         if (nodeToExpr.containsKey(node)) {
             return nodeToExpr.get(node);
@@ -56,13 +57,13 @@ public class UExprTranslator {
 
         switch (relType) {
             case "LogicalTableScan":
-                result = translateTableScan((TableScan) node);
+                result = translateTableScan((TableScan) node, tupleExpr);
                 break;
             case "LogicalFilter":
-                result = translateFilter((LogicalFilter) node);
+                result = translateFilter((LogicalFilter) node, tupleExpr);
                 break;
             case "LogicalProject":
-                result = translateProject((LogicalProject) node);
+                result = translateProject((LogicalProject) node, tupleExpr);
                 break;
             case "LogicalAggregate":
                 // This could be just a distinct statement or an Aggregate statememt
@@ -72,13 +73,13 @@ public class UExprTranslator {
                 List <AggregateCall> calls = agg.getAggCallList();
                 if (calls.isEmpty()) {
                     System.out.println("Aggregate: distinct");
-                    result = translateDistinct(agg);
+                    result = translateDistinct(agg, tupleExpr);
                 } else {
                     throw new UnsupportedOperationException("Aggregate with functions not supported yet.");
                 }
                 break;
             case "LogicalUnion":
-                 result = translateUnion((LogicalUnion) node);
+                 result = translateUnion((LogicalUnion) node, tupleExpr);
                  break;
             default:
                 throw new UnsupportedOperationException("Node type not supported: " + relType);
@@ -95,7 +96,7 @@ public class UExprTranslator {
      * LogicalTableScan(table=[[LINEITEM]])
      * -> LINEITEM(t0)
      */
-    private UExpr translateTableScan(TableScan scan) {
+    private UExpr translateTableScan(TableScan scan, TupleExpr tupleExpr) {
         String tableName = scan.getTable().getQualifiedName().get(
                 scan.getTable().getQualifiedName().size() - 1);
         // We don't need to create a fresh variable.
@@ -114,18 +115,28 @@ public class UExprTranslator {
      * LogicalTableScan(table=[[LINEITEM]])
      * -> LINEITEM(t0) x [t0.l_quantity > 10]
      */
-    private UExpr translateFilter(LogicalFilter filter) {
+    // TODO(mfd) : Transform this into a RexVisitor that will translate the filter condition into a UExprPredicate.
+    //  we need this because we may have Predicates that involve Subqueries, for example :
+    //  SELECT .... WHERE 5 > (SELECT COUNT(*) FROM ...);
+    private UExpr translateFilter(LogicalFilter filter, TupleExpr tupleExpr) {
         // child first
         // The input of the filter is on which set of tables we're going to apply the filter.
         System.out.println(filter.getInput());
         System.out.println(filter.getInput().getRelTypeName());
-        UExpr child = translateNode(filter.getInput());
+        UExpr child = translateNode(filter.getInput(), tupleExpr);
         String childVar = nodeToVar.get(filter.getInput());
         System.out.println("childVar: " + childVar);
 
         nodeToVar.put(filter, childVar);
 
+        System.out.println("Filter: " + filter.toString());
+//        filter.getInputs();
+        for (RelNode input : filter.getInputs()) {
+            System.out.println("Filter input: " + input.toString());
+        }
+
         RexNode condition = filter.getCondition();
+        System.out.println("Condition: " + condition.toString());
         if (condition.getKind() == SqlKind.EXISTS) {
             // child x || subquery ||
             assert condition instanceof RexSubQuery;
@@ -152,11 +163,11 @@ public class UExprTranslator {
      * Note: Calcite always adds a LogicalProject on top even for SELECT *
      * We handle that case by checking if it's just selecting all columns in order.
      */
-    private UExpr translateProject(LogicalProject project) {
+    private UExpr translateProject(LogicalProject project, TupleExpr tupleExpr) {
         boolean isIdentity = isIdentityProjection(project);
 
         // just pass through to child
-        UExpr input = translateNode(project.getInput());
+        UExpr input = translateNode(project.getInput(), tupleExpr);
         String childVar = nodeToVar.get(project.getInput());
         nodeToVar.put(project, childVar);
         if (!isIdentity) {
@@ -222,13 +233,10 @@ public class UExprTranslator {
         return str;
     }
 
-    public UExpr translateDistinct(LogicalAggregate distinct) {
-        // it depends on the type of the join.
-        // We will handle Inner join only for now
-        // Get the child
+    public UExpr translateDistinct(LogicalAggregate distinct, TupleExpr tupleExpr) {
         RelNode child = distinct.getInput();
         System.out.println("Child: " + child.toString());
-        UExpr childExpr = translateNode(child);
+        UExpr childExpr = translateNode(child,  tupleExpr);
         System.out.println("Child expr: " + childExpr.toString());
         String childVar = nodeToVar.get(child);
         System.out.println("Child var: " + childVar);
@@ -237,11 +245,11 @@ public class UExprTranslator {
         return uExprDistinct;
     }
 
-    public UExpr translateUnion(LogicalUnion union) {
+    public UExpr translateUnion(LogicalUnion union, TupleExpr tupleExpr) {
         RelNode child1 = union.getInputs().get(0);
         RelNode child2 = union.getInputs().get(1);
-        UExpr child1Expr = translateNode(child1);
-        UExpr child2Expr = translateNode(child2);
+        UExpr child1Expr = translateNode(child1, tupleExpr);
+        UExpr child2Expr = translateNode(child2, tupleExpr);
         UExpr uexpr = new UExprAdd(child1Expr, child2Expr);
         // XXX(mfd): For now Q1 UNION Q2 is the same as DISTINCT( Q1 UNION ALL Q2).
         //  is there a simpler way to duplicate free UNION ???
