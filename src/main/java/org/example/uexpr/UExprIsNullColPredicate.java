@@ -3,22 +3,19 @@ package org.example.uexpr;
 import java.util.Collections;
 import java.util.List;
 
-// TODO(mfd) : Change the name of this class to UExprRawEqualityPredicate.
-public class UExprRawPredicate implements UExpr {
+public class UExprIsNullColPredicate implements UExpr {
     public String predicate;
-    public String tupleName;
-    public String attributeName;
-    // [tupleName = attribute(t)]
-    public UExprRawPredicate(String tupleName, String attributeName) {
-        this.tupleName = tupleName;
-        this.attributeName = attributeName;
-        this.predicate = "t = " + attributeName + "(" + tupleName +")";
+    public TupleExpr tupleExpr;
+    // [IsNull(attribute(t))]
+    public UExprIsNullColPredicate(String tupleName, String attributeName) {
+        this.tupleExpr = new TupleExpr(tupleName, attributeName);
+        this.predicate = "IsNull(" + attributeName + "(" + tupleName +"))";
         System.out.println("Predicate: " + predicate);
     }
 
     @Override
     public UExprKind kind() {
-        return UExprKind.RAW_PREDICATE;
+        return UExprKind.IS_NULL_PREDICATE;
     }
 
     @Override

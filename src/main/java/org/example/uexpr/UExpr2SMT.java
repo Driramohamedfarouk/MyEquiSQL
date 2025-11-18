@@ -99,23 +99,56 @@ public class UExpr2SMT {
             rel = z3_ctx.mkFuncDecl(table.getTableName(), tuple_sort, z3_ctx.getIntSort());
             rel_funcdecls.put(table.getTableName(), rel);
         }
-        ArithExpr f = (ArithExpr) rel.apply(global_tuple);
+        ArithExpr f = (ArithExpr) rel.apply(tuple_stack.peek());
         System.out.println("Func Apply : " + f.toString());
         return f;
     }
 
     ArithExpr transformDistinct(UExprDistinct uexpr) {
+        System.out.println("Distinct: " + uexpr.toString());
+        System.out.println("Children: " + uexpr.children().get(0).toString());
         if (uexpr.children().size() != 1) {
             throw new UnsupportedOperationException("Distinct should have only one child");
         }
-        ArithExpr child = translate(uexpr.children().get(0));
+        // XXX(mfd) : If the son of the distinct is a sum, we can remove the sum and
+        // transform the whole Expression into a Bool expression : Exists Tuple.
+        UExpr childUexpr = uexpr.children().get(0);
+        // print childUexpr kind
+        System.out.println("Child UExpr Kind: " + childUexpr.kind());
+        if (childUexpr.kind() == UExprKind.SUMMATION) {
+            UExprSummation sumUexpr = (UExprSummation) childUexpr;
+            System.out.println("Bounded Vars " + sumUexpr.getBoundVars());
+            // XXX(mfd) : For now we assume that the unbounded sum ranges over a single tuple.
+            assert sumUexpr.getBoundVars().size() == 1;
+            ///  IMPORTANT : before we do the transformation we need to signal what is the
+            ///  current tuple variable that is used.
+            String boundVar = sumUexpr.boundVars.toArray(new String[0])[0];
+            Expr new_scope_tuple = null;
+            if (tuple_map.containsKey(boundVar)) {
+                new_scope_tuple = tuple_map.get(boundVar);
+            } else {
+                new_scope_tuple = z3_ctx.mkConst(boundVar, tuple_sort);
+            }
+            tuple_stack.push(new_scope_tuple);
+            // Print the sum body
+            System.out.println("Sum Body: " + sumUexpr.getBody().toString());
+            // TODO(mfd) : We need to return the expression as a Bool Expression.
+            ArithExpr sumBody = translate(sumUexpr.getBody());
+            tuple_stack.pop();
+            System.out.println("Sum Body: " + sumBody.toString());
+            BoolExpr z3_cond = z3_ctx.mkExists(new Expr[]{new_scope_tuple}, sumBody, 1, null, null, null, null);
+            ArithExpr res = (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+            System.out.println("Distinct: " + res.toString());
+            return res;
+        }
+        ArithExpr child = translate(childUexpr);
         BoolExpr z3_cond = z3_ctx.mkGt(child, z3_ctx.mkInt(0));
         return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
     }
 
     public ArithExpr translate(UExpr uexpr) {
         // The translation should be recursive.
-//        System.out.println("UExpr: " + uexpr.toString());
+        System.out.println("Translating UExpr: " + uexpr.toString());
         switch (uexpr.kind()) {
             case TABLE:
                 // Transform to uninterpreted function of the relation

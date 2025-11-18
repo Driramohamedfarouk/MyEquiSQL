@@ -196,11 +196,10 @@ public class App
         context = new Context();
         uexpr2smt = new UExpr2SMT(context);
 
-        sql1 = "select l_quantity from (select l_quantity from lineitem where l_shipdate < l_commitdate)";
-        sql2 = "select l_quantity from lineitem where l_shipdate < l_commitdate";
+        sql2 = "select * from orders where EXISTS (select * from lineitem where l_orderkey = o_orderkey)";
+        sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
 
         UExpr uexpr1 = SQL2UExpr(sql1);
-//        System.out.println("SMT Expr : \n" + expr1.toString());
 //        System.exit(0);
         UExpr uexpr2 = SQL2UExpr(sql2);
 
