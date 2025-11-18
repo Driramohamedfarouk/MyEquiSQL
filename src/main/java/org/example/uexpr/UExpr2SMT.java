@@ -66,6 +66,7 @@ public class UExpr2SMT {
         return arithExpr;
     }
 
+    // TODO(mfd) : refactor this and the RAW predicate one with the 2BoolExpr
     // The predicate is a Boolean expression, How to treat it as an arithmetic expression ?
     ArithExpr transformPredicate(UExprPredicate predicate) {
         // The predicate could contain a sub expression
@@ -133,7 +134,7 @@ public class UExpr2SMT {
             // Print the sum body
             System.out.println("Sum Body: " + sumUexpr.getBody().toString());
             // TODO(mfd) : We need to return the expression as a Bool Expression.
-            ArithExpr sumBody = translate(sumUexpr.getBody());
+            BoolExpr sumBody = translate2Bool(sumUexpr.getBody());
             tuple_stack.pop();
             System.out.println("Sum Body: " + sumBody.toString());
             BoolExpr z3_cond = z3_ctx.mkExists(new Expr[]{new_scope_tuple}, sumBody, 1, null, null, null, null);
@@ -198,4 +199,87 @@ public class UExpr2SMT {
         // TODO(mfd) : Create a helper Bool2ArithExpr function.
         return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
     }
+
+    BoolExpr trandformTable2Bool(UExprTable uexpr) {
+        return z3_ctx.mkGt(translateTable(uexpr), z3_ctx.mkInt(0));
+    }
+
+    BoolExpr transformAdd2Bool(UExprAdd add_uexpr) {
+        int size = add_uexpr.getTerms().size();
+        BoolExpr[] children = new BoolExpr[size];
+        for (int i = 0; i < size; i++) {
+            children[i] = translate2Bool(add_uexpr.getTerms().get(i));
+        }
+        BoolExpr expr = z3_ctx.mkOr(children);
+        return expr;
+    }
+
+    BoolExpr transformMul2Bool(UExprProduct mul_uexpr) {
+        int size = mul_uexpr.getFactors().size();
+        BoolExpr[] children = new BoolExpr[size];
+        for (int i = 0; i < size; i++) {
+            children[i] = translate2Bool(mul_uexpr.getFactors().get(i));
+        }
+        BoolExpr expr = z3_ctx.mkAnd(children);
+        return expr;
+    }
+
+    BoolExpr transformPredicate2Bool(UExprPredicate predicate) {
+        // The predicate could contain a sub expression
+        // How does calcite store the formula ?
+        LogicalFilter filter = predicate.filter;
+        RexNode cond = filter.getCondition();
+
+        BoolExpr z3_cond = cond.accept(new MyRexVisitor(this, filter.getInput()));
+
+        System.out.println("z3_cond: " + z3_cond);
+        return  z3_cond;
+    }
+
+    private BoolExpr transformRawEqPredicate2Bool(UExprRawPredicate uexpr) {
+        assert tuple_stack.size() >= 2;
+        Expr t = tuple_stack.get(tuple_stack.size() - 2);
+        Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
+        FuncDecl attr = z3_ctx.mkFuncDecl(uexpr.attributeName, tuple_sort, tuple_sort);
+        Expr lhs_expr = null;
+        if (uexpr.tupleExpr.isRawTuple) {
+            lhs_expr = t;
+        } else {
+            // Make a function call to the tuple variable.
+            FuncDecl f = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
+            lhs_expr = f.apply(t);
+        }
+        BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
+        // TODO(mfd) : Create a helper Bool2ArithExpr function.
+        return z3_cond;
+    }
+
+    /*
+    Used for where we only care whether the Uexpr result is empty or not,
+    which mainly happens when the uexpr is inside a squash or inside a
+    not().
+     */
+    BoolExpr translate2Bool(UExpr uexpr) {
+        switch (uexpr.kind()) {
+            case TABLE -> {
+                return trandformTable2Bool((UExprTable) uexpr);
+            }
+            case ADD -> {
+                return transformAdd2Bool((UExprAdd) uexpr);
+            }
+            case MULTIPLY -> {
+                return transformMul2Bool((UExprProduct) uexpr);
+            }
+            case PREDICATE -> {
+                return transformPredicate2Bool((UExprPredicate) uexpr);
+            }
+            case RAW_PREDICATE -> {
+                return transformRawEqPredicate2Bool((UExprRawPredicate) uexpr);
+            }
+            default -> {
+                throw new UnsupportedOperationException("Translate2Bool Unsupported UExpr: " + uexpr.toString());
+            }
+        }
+    }
+
 }
