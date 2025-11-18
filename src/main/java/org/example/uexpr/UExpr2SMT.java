@@ -7,6 +7,7 @@ import org.apache.calcite.rex.RexNode;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Stack;
 
 public class UExpr2SMT {
     Context z3_ctx;
@@ -17,6 +18,11 @@ public class UExpr2SMT {
     // This represent the single tuple to verify at this scope.
     // it will have the name "t",
     Expr global_tuple;
+    FuncDecl is_null;
+
+    Stack<Expr> tuple_stack;
+    // maps a tuple name to the Z3 Object constant.
+    Map<String, Expr> tuple_map;
 
     /*
     These functions for each attribute, takes a tuple as input and returns
@@ -30,6 +36,11 @@ public class UExpr2SMT {
         this.rel_funcdecls = new HashMap<>();
         this.attributes = new HashMap<>();
         this.global_tuple = z3_ctx.mkConst("t", tuple_sort);
+        this.is_null = z3_ctx.mkFuncDecl("is_null", tuple_sort, z3_ctx.getBoolSort());
+        this.tuple_stack = new Stack<>();
+        this.tuple_stack.push(global_tuple);
+        this.tuple_map = new HashMap<>();
+        this.tuple_map.put("t", global_tuple);
     }
 
     ArithExpr transformAdd(UExpr uexpr) {
@@ -123,16 +134,34 @@ public class UExpr2SMT {
                 return transformRawEqPredicate((UExprRawPredicate) uexpr);
             case SUMMATION:
                 // Assumes the Uexpr is already in Normalized form.
-                return translate(uexpr.children().get(0));
+                throw new UnsupportedOperationException("Should carefully handle the change of scope here");
+                //return translate(uexpr.children().get(0));
+            case NOT:
+                return (ArithExpr) z3_ctx.mkITE(z3_ctx.mkEq(translate(uexpr.children().get(0)), z3_ctx.mkInt(0)), z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+            default:
+                throw new UnsupportedOperationException("Unsupported UExpr: " + uexpr.toString());
         }
-        return null;
+        // return null;
     }
 
+    /**
+     * XXX(mfd) : This Raw Eq Predicate is a special UExpr that is used only inside the summation
+     * to implement the
+     */
     private ArithExpr transformRawEqPredicate(UExprRawPredicate uexpr) {
-        Expr t = z3_ctx.mkConst(uexpr.tupleName, tuple_sort);
+        assert tuple_stack.size() >= 2;
+        Expr t = tuple_stack.get(tuple_stack.size() - 2);
+        Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
         FuncDecl attr = z3_ctx.mkFuncDecl(uexpr.attributeName, tuple_sort, tuple_sort);
-//        ArithExpr aoft = (ArithExpr) z3_ctx.mkApp(attr, t);
-        BoolExpr z3_cond = z3_ctx.mkEq(global_tuple, z3_ctx.mkApp(attr, t));
+        Expr lhs_expr = null;
+        if (uexpr.tupleExpr.isRawTuple) {
+            lhs_expr = t;
+        } else {
+            // Make a function call to the tuple variable.
+            FuncDecl f = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
+            lhs_expr = f.apply(t);
+        }
+        BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
         // TODO(mfd) : Create a helper Bool2ArithExpr function.
         return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
     }

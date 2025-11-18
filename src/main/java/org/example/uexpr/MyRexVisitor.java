@@ -2,7 +2,9 @@ package org.example.uexpr;
 
 
 import com.microsoft.z3.*;
+import org.apache.calcite.linq4j.tree.Types;
 import org.apache.calcite.rel.RelNode;
+import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rex.*;
 
 import java.util.List;
@@ -42,7 +44,7 @@ class ArithExprHelper extends RexVisitorImpl<ArithExpr> {
         // FIXME(mfd) : We need to get the tuple variable name from the UExpr.
         //  For now we assume that the tuple variable is always called "t0".
         //   because we still do not handle unbounded summation.
-        ArithExpr res = (ArithExpr) z3_ctx.mkApp(col, this.visitor.uExpr2SMT.global_tuple);
+        ArithExpr res = (ArithExpr) z3_ctx.mkApp(col, this.visitor.uExpr2SMT.tuple_stack.peek());
         System.out.println("Res: " + res.toString());
         return res;
     }
@@ -52,6 +54,58 @@ class ArithExprHelper extends RexVisitorImpl<ArithExpr> {
         System.out.println("Literal: " + literal.getValue());
         // TODO(mfd) : Return the Z3 type based on the literal type.
         return z3_ctx.mkInt(literal.getValueAs(Integer.class));
+    }
+
+    @Override
+    public ArithExpr visitFieldAccess(RexFieldAccess fieldAccess) {
+        System.out.println("Field access: " + fieldAccess.toString());
+        System.out.println("Field access: " + fieldAccess.getReferenceExpr().toString());
+        System.out.println("Field access: " + fieldAccess.getField().getName());
+        System.out.println("Field access: " + fieldAccess.getField().getType());
+        // throw exception if the field is not an integer.
+        // if (fieldAccess.getField().getType() ) {}
+        String fieldName = fieldAccess.getField().getName();
+        FuncDecl col = null;
+        if (visitor.uExpr2SMT.attributes.containsKey(fieldName)) {
+            col = visitor.uExpr2SMT.attributes.get(fieldName);
+        } else {
+            // XXX(mfd) : We always assume that all columns are integers.
+            col = z3_ctx.mkFuncDecl(fieldName, visitor.uExpr2SMT.tuple_sort , visitor.uExpr2SMT.z3_ctx.getIntSort());
+            visitor.uExpr2SMT.attributes.put(fieldName, col);
+        }
+        if (fieldAccess.getReferenceExpr() instanceof RexCorrelVariable) {
+            RexCorrelVariable correlVariable = (RexCorrelVariable) fieldAccess.getReferenceExpr();
+            // Normally I should get the variable at depth - 1 from the stack.
+            ArithExpr res = (ArithExpr) z3_ctx.mkApp(col, visitor.uExpr2SMT.global_tuple);
+            System.out.println("Res: " + res.toString());
+            return res;
+        } else {
+            throw new UnsupportedOperationException("Unsupported operator: " + fieldAccess.toString());
+        }
+    }
+
+    @Override
+    public ArithExpr visitLocalRef(RexLocalRef localRef) {
+        throw new UnsupportedOperationException("Unsupported operator: " + localRef.toString());
+    }
+
+    @Override
+    public ArithExpr visitOver(RexOver over) {
+        throw new UnsupportedOperationException("Unsupported operator: " + over.toString());
+    }
+
+    @Override
+    public ArithExpr visitCorrelVariable(RexCorrelVariable correlVariable) {
+        System.out.println("Correl variable: " + correlVariable.getName());
+        System.out.println("Correl variable: " + correlVariable.getType());
+        //  XXX(mfd) : Since for now we support only one depth of nesting, we can assume that
+        //  the correlVariable is always the global unique tuple named "t".
+        throw new UnsupportedOperationException("Unsupported operator: " + correlVariable.toString());
+    }
+
+    @Override
+    public ArithExpr visitDynamicParam(RexDynamicParam dynamicParam) {
+        throw new UnsupportedOperationException("Unsupported operator: " + dynamicParam.toString());
     }
 }
 

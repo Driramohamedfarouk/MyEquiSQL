@@ -9,8 +9,8 @@ import java.util.Set;
  * Σ{x,y,...}(body)
  */
 public class UExprSummation implements UExpr {
-    private final Set<String> boundVars;
-    private final UExpr body;
+    public final Set<String> boundVars;
+    public final UExpr body;
 
     public UExprSummation(Set<String> boundVars, UExpr body) {
         this.boundVars = new HashSet<>(boundVars);
