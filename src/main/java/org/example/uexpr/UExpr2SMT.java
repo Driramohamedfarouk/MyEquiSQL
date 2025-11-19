@@ -43,6 +43,10 @@ public class UExpr2SMT {
         this.tuple_map.put("t", global_tuple);
     }
 
+    ArithExpr Z3_Bool2Arith(BoolExpr bool_expr) {
+        return (ArithExpr) z3_ctx.mkITE(bool_expr, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+    }
+
     ArithExpr transformAdd(UExpr uexpr) {
         UExprAdd add_uexpr = (UExprAdd) uexpr;
         // Create a list of Arithmetic Expression, one for each child of the Sum
@@ -79,7 +83,7 @@ public class UExpr2SMT {
 
         // Is there a better way to convert the Boolean expression to an arithmetic expression
         // than doing ITE feature of ?
-        return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+        return Z3_Bool2Arith(z3_cond);
     }
 
     ArithExpr translateTable(UExprTable table) {
@@ -138,7 +142,7 @@ public class UExpr2SMT {
             tuple_stack.pop();
             System.out.println("Sum Body: " + sumBody.toString());
             BoolExpr z3_cond = z3_ctx.mkExists(new Expr[]{new_scope_tuple}, sumBody, 1, null, null, null, null);
-            ArithExpr res = (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+            ArithExpr res = Z3_Bool2Arith(z3_cond);
             System.out.println("Distinct: " + res.toString());
             return res;
         }
@@ -181,7 +185,7 @@ public class UExpr2SMT {
     }
 
     private ArithExpr transformIsNullPredicate(UExprIsNullColPredicate uexpr) {
-        return (ArithExpr) z3_ctx.mkITE(transformIsNullPredicate2Bool(uexpr), z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+        return Z3_Bool2Arith(transformIsNullPredicate2Bool(uexpr));
     }
 
     /**
@@ -203,7 +207,7 @@ public class UExpr2SMT {
         }
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
         // TODO(mfd) : Create a helper Bool2ArithExpr function.
-        return (ArithExpr) z3_ctx.mkITE(z3_cond, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+        return Z3_Bool2Arith(z3_cond);
     }
 
     BoolExpr trandformTable2Bool(UExprTable uexpr) {
