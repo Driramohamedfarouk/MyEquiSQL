@@ -172,10 +172,16 @@ public class UExpr2SMT {
                 //return translate(uexpr.children().get(0));
             case NOT:
                 return (ArithExpr) z3_ctx.mkITE(z3_ctx.mkEq(translate(uexpr.children().get(0)), z3_ctx.mkInt(0)), z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+            case IS_NULL_PREDICATE:
+                return transformIsNullPredicate((UExprIsNullColPredicate) uexpr);
             default:
                 throw new UnsupportedOperationException("Unsupported UExpr: " + uexpr.toString());
         }
         // return null;
+    }
+
+    private ArithExpr transformIsNullPredicate(UExprIsNullColPredicate uexpr) {
+        return (ArithExpr) z3_ctx.mkITE(transformIsNullPredicate2Bool(uexpr), z3_ctx.mkInt(1), z3_ctx.mkInt(0));
     }
 
     /**
@@ -252,6 +258,21 @@ public class UExpr2SMT {
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
         // TODO(mfd) : Create a helper Bool2ArithExpr function.
         return z3_cond;
+    }
+
+    BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
+        // Create the tuple sort from the tuple Expr
+        FuncDecl attr = null;
+        Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
+        if (!uexpr.tupleExpr.isRawTuple) {
+            if (attributes.containsKey(uexpr.tupleExpr.tupleName)) {
+                attr = attributes.get(uexpr.tupleExpr.tupleName);
+            } else {
+                attr = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
+            }
+            t = z3_ctx.mkApp(attr, t);
+        }
+        return (BoolExpr) z3_ctx.mkApp(is_null, t);
     }
 
     /*
