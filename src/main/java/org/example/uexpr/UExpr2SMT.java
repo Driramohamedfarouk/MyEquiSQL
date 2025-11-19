@@ -29,8 +29,9 @@ public class UExpr2SMT {
     the values of the attribute for that tuple.
      */
     public Map<String, FuncDecl> attributes;
+    private final Map<String, Map<String, Boolean>> nullabilityConstraints;
 
-    public UExpr2SMT(Context context) {
+    public UExpr2SMT(Context context, Map<String, Map<String, Boolean>> nullabilityConstraints) {
         this.z3_ctx = context;
         this.tuple_sort = z3_ctx.mkUninterpretedSort("Tuple");
         this.rel_funcdecls = new HashMap<>();
@@ -41,10 +42,27 @@ public class UExpr2SMT {
         this.tuple_stack.push(global_tuple);
         this.tuple_map = new HashMap<>();
         this.tuple_map.put("t", global_tuple);
+        this.nullabilityConstraints = nullabilityConstraints;
     }
 
     ArithExpr Z3_Bool2Arith(BoolExpr bool_expr) {
         return (ArithExpr) z3_ctx.mkITE(bool_expr, z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+    }
+
+    private boolean isColumnNullable(String tableName, String colName) {
+        if (tableName != null) {
+            if (nullabilityConstraints.containsKey(tableName)) {
+                return nullabilityConstraints.get(tableName).getOrDefault(colName, true);
+            }
+        }
+        else {
+            for (Map<String, Boolean> tableCols : nullabilityConstraints.values()) {
+                if (tableCols.containsKey(colName)) {
+                    return tableCols.get(colName);
+                }
+            }
+        }
+        return true;
     }
 
     ArithExpr transformAdd(UExpr uexpr) {
@@ -266,8 +284,12 @@ public class UExpr2SMT {
 
     BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
         // Create the tuple sort from the tuple Expr
-        FuncDecl attr = null;
+        String colName = uexpr.tupleExpr.attributeName;
         Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
+        if (!isColumnNullable(null, colName)) {
+            return z3_ctx.mkFalse();
+        }
+        FuncDecl attr = null;
         if (!uexpr.tupleExpr.isRawTuple) {
             if (attributes.containsKey(uexpr.tupleExpr.tupleName)) {
                 attr = attributes.get(uexpr.tupleExpr.tupleName);

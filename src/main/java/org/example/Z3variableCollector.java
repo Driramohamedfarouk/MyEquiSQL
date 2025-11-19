@@ -1,21 +1,28 @@
 package org.example;
 
-
 import com.microsoft.z3.Expr;
-import com.microsoft.z3.enumerations.Z3_decl_kind;
-
+import com.microsoft.z3.Quantifier;
 import java.util.Set;
 
-/*
- This is a debugging helper class for Z3 formulas.
- */
 public class Z3variableCollector {
-    void collectVariables(Expr<?> expr, Set<Expr<?>> vars) {
-        if (expr.isConst() && expr.getNumArgs() == 0 && expr.getFuncDecl().getDeclKind() == Z3_decl_kind.Z3_OP_UNINTERPRETED) {
-            vars.add(expr);
+
+    public void collectVariables(Expr<?> expr, Set<Expr<?>> vars) {
+        if (expr == null)
+            return;
+        if (expr.isQuantifier()) {
+            Quantifier q = (Quantifier) expr;
+            collectVariables(q.getBody(), vars);
+            return;
         }
-        for (int i = 0; i < expr.getNumArgs(); i++) {
-            collectVariables(expr.getArgs()[i], vars);
+        if (expr.isApp()) {
+            if (expr.isConst() && expr.getFuncDecl().getDomainSize() == 0) {
+                vars.add(expr);
+                return;
+            }
+            for (Expr<?> arg : expr.getArgs()) {
+                collectVariables(arg, vars);
+            }
         }
     }
 }
+

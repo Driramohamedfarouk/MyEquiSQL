@@ -1,0 +1,112 @@
+package org.example;
+
+import org.apache.calcite.config.Lex;
+import org.apache.calcite.rel.type.RelDataType;
+import org.apache.calcite.rel.type.RelDataTypeFactory;
+import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.schema.Table;
+import org.apache.calcite.schema.impl.AbstractTable;
+import org.apache.calcite.sql.SqlDataTypeSpec;
+import org.apache.calcite.sql.SqlNode;
+import org.apache.calcite.sql.SqlNodeList;
+import org.apache.calcite.sql.ddl.SqlColumnDeclaration;
+import org.apache.calcite.sql.ddl.SqlCreateTable;
+import org.apache.calcite.sql.parser.SqlParseException;
+import org.apache.calcite.sql.parser.SqlParser;
+import org.apache.calcite.sql.parser.ddl.SqlDdlParserImpl;
+import org.apache.calcite.sql.type.SqlTypeName;
+import org.apache.calcite.sql.validate.SqlConformanceEnum;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.Map;
+
+public class SchemaParser {
+
+    // TableName -> (ColumnName -> IsNullable)
+    private final Map<String, Map<String, Boolean>> nullabilityConstraints = new HashMap<>();
+
+    public void parse(String schemaPath, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
+        String ddl = "";
+        try {
+            ddl = Files.readString(Paths.get(schemaPath), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            e.printStackTrace();
+            return;
+        }
+
+        String[] ddl_statements = ddl.split(";");
+        SqlParser.Config ddl_config = SqlParser.config()
+                .withParserFactory(SqlDdlParserImpl.FACTORY)
+                .withConformance(SqlConformanceEnum.MYSQL_5)
+                .withLex(Lex.MYSQL);
+
+        for (String statement : ddl_statements) {
+            if (statement.trim().isEmpty())
+                continue;
+            SqlParser ddl_parser = SqlParser.create(statement.trim(), ddl_config);
+            SqlNode sqlNode;
+            try {
+                sqlNode = ddl_parser.parseStmt();
+            } catch (SqlParseException e) {
+                throw new RuntimeException("Error parsing schema: " + e.getMessage(), e);
+            }
+            if (sqlNode instanceof SqlCreateTable) {
+                handleCreateTable((SqlCreateTable) sqlNode, rootSchema, typeFactory);
+            }
+        }
+    }
+
+    private void handleCreateTable(SqlCreateTable createTable, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
+        String tableName = createTable.name.getSimple().toUpperCase();
+        SqlNodeList columnList = createTable.columnList;
+        RelDataTypeFactory.Builder builder = typeFactory.builder();
+
+        nullabilityConstraints.put(tableName, new HashMap<>());
+
+        for (SqlNode column : columnList) {
+            if (!(column instanceof SqlColumnDeclaration)) {
+                continue;
+            }
+            SqlColumnDeclaration colDecl = (SqlColumnDeclaration) column;
+            String columnName = colDecl.name.getSimple().toUpperCase();
+            SqlDataTypeSpec typeSpec = colDecl.dataType;
+
+            boolean isNullable = colDecl.strategy != org.apache.calcite.schema.ColumnStrategy.NOT_NULLABLE;
+            nullabilityConstraints.get(tableName).put(columnName, isNullable);
+
+            String typeName = typeSpec.getTypeName().getSimple().toLowerCase();
+            addTypeToBuilder(builder, columnName, typeName, typeFactory);
+        }
+
+        RelDataType rowType = builder.build();
+        Table table = new AbstractTable() {
+            @Override
+            public RelDataType getRowType(RelDataTypeFactory typeFactory) {
+                return rowType;
+            }
+        };
+        rootSchema.add(tableName, table);
+        System.out.println("Table added: " + tableName);
+    }
+
+    private void addTypeToBuilder(RelDataTypeFactory.Builder builder, String columnName, String typeName, RelDataTypeFactory typeFactory) {
+        switch (typeName) {
+            case "integer": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.INTEGER)); break;
+            case "char": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.CHAR)); break;
+            case "varchar": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.VARCHAR, 255)); break;
+            case "double": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DOUBLE)); break;
+            case "timestamp": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.TIMESTAMP)); break;
+            case "decimal": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DECIMAL)); break;
+            case "date": builder.add(columnName, typeFactory.createSqlType(SqlTypeName.DATE)); break;
+            default: throw new RuntimeException("Unknown type: " + typeName);
+        }
+    }
+
+    public Map<String, Map<String, Boolean>> getNullabilityConstraints() {
+        return nullabilityConstraints;
+    }
+}
