@@ -123,7 +123,7 @@ public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
             UExpr subqueryExpr = this.translator.translateNode(subQuery.rel, subqueryTuple);
 
             // XXX(mfd) : Too ugly, I wish I implemented the builder pattern for UExprs.
-            return new UExprProduct(new UExprDistinct(subqueryExpr), isnull);
+            return new UExprProduct(new UExprDistinct(subqueryExpr), new UExprNot(isnull));
         }
         throw new UnsupportedOperationException("visitSubQuery not supported for kind: " + subQuery.getKind());
     }
