@@ -1,15 +1,24 @@
 package org.example.uexpr;
 
+import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.logical.LogicalFilter;
+import org.apache.calcite.rex.RexCall;
 
 import java.util.Collections;
 import java.util.List;
 
 public class UExprPredicate implements UExpr {
-    // storing the predicate as a string for now. Is this sufficient?
+    public enum UExprPredicateType {
+        DEFAULT,
+        // IRREDICABLE means very simple predicate, like "a = 1"
+        IRREDUCIBLE // XXX(mfd) : Could not think of a better name.
+    }
+
+    public UExprPredicateType type = UExprPredicateType.DEFAULT;
     public TupleExpr tupleExpr;
-    private final String predicate;
-    public final LogicalFilter filter;
+    private String predicate;
+    public LogicalFilter filter;
+    public RexCall call = null;
 
     // TODO(mfd) : Remove the sting.
     public UExprPredicate(String predicate, LogicalFilter filter) {
@@ -21,6 +30,14 @@ public class UExprPredicate implements UExpr {
         this.tupleExpr = tupleExpr;
         this.predicate = tupleExpr.attributeName + "(" + tupleExpr.tupleName + ")";
         this.filter = filter;
+    }
+
+    public UExprPredicate(RexCall call, LogicalFilter filter) {
+        this.filter = filter;
+        this.tupleExpr = null;
+        this.call = call;
+        this.predicate = call.toString();
+        this.type = UExprPredicateType.IRREDUCIBLE;
     }
 
     public String getPredicate() {

@@ -39,14 +39,18 @@ public class App {
 
             Map<String, Map<String, Boolean>> nullConstraints = schemaParser.getNullabilityConstraints();
 
+//            System.out.println("Null constraints: " + nullConstraints);
+
             QueryTranslator queryTranslator = new QueryTranslator(rootSchema);
             EquivalenceChecker verifier = new EquivalenceChecker(nullConstraints);
 
             // String sql1 = Files.readString(Path.of(sqlFile1));
             // String sql2 = Files.readString(Path.of(sqlFile2));
 
-            String sql2 = "select * from orders where EXISTS (select * from lineitem where l_orderkey = o_orderkey)";
-            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
+//            String sql2 = "select * from orders where EXISTS (select * from lineitem where l_orderkey = o_orderkey)";
+            String sql2 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_quantity > 5)";
+            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_quantity > 5)" +
+                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_quantity < 10)";
 
             System.out.println("SQL 1: " + sql1);
             System.out.println("SQL 2: " + sql2);

@@ -256,7 +256,14 @@ public class UExpr2SMT {
         // The predicate could contain a sub expression
         // How does calcite store the formula ?
         LogicalFilter filter = predicate.filter;
-        RexNode cond = filter.getCondition();
+        RexNode cond = null;
+        if (predicate.type == UExprPredicate.UExprPredicateType.DEFAULT) {
+            cond = predicate.filter.getCondition();
+        } else {
+            System.out.println("Predicate is null");
+            cond = predicate.call;
+            System.out.println("Call: " + cond.toString());
+        }
 
         BoolExpr z3_cond = cond.accept(new MyRexVisitor(this, filter.getInput()));
 

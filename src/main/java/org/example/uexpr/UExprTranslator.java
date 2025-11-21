@@ -49,7 +49,7 @@ public class UExprTranslator {
         return "t" + (varCounter++);
     }
 
-    private UExpr translateNode(RelNode node, TupleExpr tupleExpr ) {
+    UExpr translateNode(RelNode node, TupleExpr tupleExpr) {
         // Check cache
         if (nodeToExpr.containsKey(node)) {
             return nodeToExpr.get(node);
@@ -139,6 +139,11 @@ public class UExprTranslator {
         }
 
         RexNode condition = filter.getCondition();
+        UExpr res = condition.accept(new Filter2UexprRexVisitor(this, filter, true));
+        System.out.println("Filter res: " + res.toString());
+        return new UExprProduct(child, res);
+        /*
+        System.exit(0);
         System.out.println("Condition: " + condition.toString());
         if (condition.getKind() == SqlKind.EXISTS) {
             // child x || subquery ||
@@ -192,6 +197,7 @@ public class UExprTranslator {
 
         // Build: child x [predicate]
         return new UExprProduct(child, predicate);
+         */
     }
 
     /**
