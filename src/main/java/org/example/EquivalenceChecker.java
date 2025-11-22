@@ -11,9 +11,9 @@ public class EquivalenceChecker {
     private final Context ctx;
     private final UExpr2SMT translator;
 
-    public EquivalenceChecker(Map<String, Map<String, Boolean>> nullConstraints) {
+    public EquivalenceChecker(SchemaContraints schemaConstraints) {
         this.ctx = new Context();
-        this.translator = new UExpr2SMT(ctx, nullConstraints);
+        this.translator = new UExpr2SMT(ctx, schemaConstraints);
     }
 
     public void check(UExpr u1, UExpr u2) {
@@ -42,6 +42,9 @@ public class EquivalenceChecker {
         printDebugInfo(z3Expr1, z3Expr2, finalformula);
         Solver solver = ctx.mkSolver();
         solver.add(finalformula);
+        for (BoolExpr axiom : translator.getAxioms()) {
+            solver.add(axiom);
+        }
         Status status = solver.check();
         printResult(status);
     }

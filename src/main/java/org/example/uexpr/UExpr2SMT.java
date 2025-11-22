@@ -4,10 +4,9 @@ package org.example.uexpr;
 import com.microsoft.z3.*;
 import org.apache.calcite.rel.logical.LogicalFilter;
 import org.apache.calcite.rex.RexNode;
+import org.example.SchemaContraints;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Stack;
+import java.util.*;
 
 public class UExpr2SMT {
     Context z3_ctx;
@@ -29,20 +28,89 @@ public class UExpr2SMT {
     the values of the attribute for that tuple.
      */
     public Map<String, FuncDecl> attributes;
-    private final Map<String, Map<String, Boolean>> nullabilityConstraints;
-
-    public UExpr2SMT(Context context, Map<String, Map<String, Boolean>> nullabilityConstraints) {
+    public Map<String, FuncDecl> null_functions;
+    private final SchemaContraints schemaConstraints;
+    private final List<BoolExpr> axioms = new ArrayList<>();
+    public List<BoolExpr> getAxioms() {
+        return axioms;
+    }
+    public UExpr2SMT(Context context, SchemaContraints schemaConstraints) {
         this.z3_ctx = context;
         this.tuple_sort = z3_ctx.mkUninterpretedSort("Tuple");
         this.rel_funcdecls = new HashMap<>();
         this.attributes = new HashMap<>();
+        this.null_functions = new HashMap<>();
         this.global_tuple = z3_ctx.mkConst("t", tuple_sort);
         this.is_null = z3_ctx.mkFuncDecl("is_null", tuple_sort, z3_ctx.getBoolSort());
         this.tuple_stack = new Stack<>();
         this.tuple_stack.push(global_tuple);
         this.tuple_map = new HashMap<>();
         this.tuple_map.put("t", global_tuple);
-        this.nullabilityConstraints = nullabilityConstraints;
+        this.schemaConstraints = schemaConstraints;
+    }
+
+public FuncDecl getOrCreateAttribute(String colName) {
+    if (attributes.containsKey(colName)) {
+        return attributes.get(colName);
+    }
+    FuncDecl valFunc = z3_ctx.mkFuncDecl(colName, tuple_sort, z3_ctx.getIntSort());
+    attributes.put(colName, valFunc);
+    FuncDecl nullFunc = z3_ctx.mkFuncDecl(colName + "_is_null", tuple_sort, z3_ctx.getBoolSort());
+    null_functions.put(colName, nullFunc);
+    if (!isColumnNullable(null, colName)) {
+        Expr t_gen = z3_ctx.mkConst("t_gen_" + colName, tuple_sort);
+
+        BoolExpr alwaysNotNull = z3_ctx.mkForall(
+                new Expr[]{t_gen},
+                z3_ctx.mkEq(
+                        z3_ctx.mkApp(nullFunc, t_gen),
+                        z3_ctx.mkFalse()
+                ),
+                1, null, null, null, null
+        );
+        axioms.add(alwaysNotNull);
+        System.out.println("Generated Axiom: " + colName + " is never NULL.");
+    }
+    return valFunc;
+}
+    // In UExpr2SMT.java
+
+    private void generateUniqueAxioms(String tableName, FuncDecl tableFunc) {
+        if (schemaConstraints.getUniquenessConstraints() == null || !schemaConstraints.getUniquenessConstraints().containsKey(tableName)) return;
+
+        List<Set<String>> keysList = schemaConstraints.getUniquenessConstraints().get(tableName);
+
+        Expr t1 = z3_ctx.mkConst("t_uniq_1_" + tableName, tuple_sort);
+        Expr t2 = z3_ctx.mkConst("t_uniq_2_" + tableName, tuple_sort);
+
+        for (Set<String> keyColumns : keysList) {
+            List<BoolExpr> columnMatches = new ArrayList<>();
+
+            for (String colName : keyColumns) {
+                FuncDecl colFunc = getOrCreateAttribute(colName);
+                BoolExpr match = z3_ctx.mkEq(
+                        z3_ctx.mkApp(colFunc, t1),
+                        z3_ctx.mkApp(colFunc, t2)
+                );
+                columnMatches.add(match);
+            }
+
+            BoolExpr allKeysMatch = z3_ctx.mkAnd(columnMatches.toArray(new BoolExpr[0]));
+
+            BoolExpr t1_exists = z3_ctx.mkGt((ArithExpr) tableFunc.apply(t1), z3_ctx.mkInt(0));
+            BoolExpr t2_exists = z3_ctx.mkGt((ArithExpr) tableFunc.apply(t2), z3_ctx.mkInt(0));
+
+            BoolExpr axiom = z3_ctx.mkForall(
+                    new Expr[]{t1, t2},
+                    z3_ctx.mkImplies(
+                            z3_ctx.mkAnd(t1_exists, t2_exists, allKeysMatch),
+                            z3_ctx.mkEq(t1, t2)
+                    ),
+                    1, null, null, null, null
+            );
+
+            axioms.add(axiom);
+        }
     }
 
     ArithExpr Z3_Bool2Arith(BoolExpr bool_expr) {
@@ -51,12 +119,12 @@ public class UExpr2SMT {
 
     private boolean isColumnNullable(String tableName, String colName) {
         if (tableName != null) {
-            if (nullabilityConstraints.containsKey(tableName)) {
-                return nullabilityConstraints.get(tableName).getOrDefault(colName, true);
+            if (schemaConstraints.getNullabilityConstraints().containsKey(tableName)) {
+                return schemaConstraints.getNullabilityConstraints().get(tableName).getOrDefault(colName, true);
             }
         }
         else {
-            for (Map<String, Boolean> tableCols : nullabilityConstraints.values()) {
+            for (Map<String, Boolean> tableCols : schemaConstraints.getNullabilityConstraints().values()) {
                 if (tableCols.containsKey(colName)) {
                     return tableCols.get(colName);
                 }
@@ -121,6 +189,7 @@ public class UExpr2SMT {
         } else {
             rel = z3_ctx.mkFuncDecl(table.getTableName(), tuple_sort, z3_ctx.getIntSort());
             rel_funcdecls.put(table.getTableName(), rel);
+            generateUniqueAxioms(table.getTableName(), rel);
         }
         ArithExpr f = (ArithExpr) rel.apply(tuple_stack.peek());
         System.out.println("Func Apply : " + f.toString());
@@ -214,13 +283,13 @@ public class UExpr2SMT {
         assert tuple_stack.size() >= 2;
         Expr t = tuple_stack.get(tuple_stack.size() - 2);
         Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
-        FuncDecl attr = z3_ctx.mkFuncDecl(uexpr.attributeName, tuple_sort, tuple_sort);
+        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName);
         Expr lhs_expr = null;
         if (uexpr.tupleExpr.isRawTuple) {
             lhs_expr = t;
         } else {
             // Make a function call to the tuple variable.
-            FuncDecl f = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
+            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName);
             lhs_expr = f.apply(t);
         }
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
@@ -275,13 +344,13 @@ public class UExpr2SMT {
         assert tuple_stack.size() >= 2;
         Expr t = tuple_stack.get(tuple_stack.size() - 2);
         Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
-        FuncDecl attr = z3_ctx.mkFuncDecl(uexpr.attributeName, tuple_sort, tuple_sort);
+        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName);
         Expr lhs_expr = null;
         if (uexpr.tupleExpr.isRawTuple) {
             lhs_expr = t;
         } else {
             // Make a function call to the tuple variable.
-            FuncDecl f = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
+            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName);
             lhs_expr = f.apply(t);
         }
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
@@ -289,25 +358,18 @@ public class UExpr2SMT {
         return z3_cond;
     }
 
-    BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
-        // Create the tuple sort from the tuple Expr
-        String colName = uexpr.tupleExpr.attributeName;
-        Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
-        if (!isColumnNullable(null, colName)) {
-            return z3_ctx.mkFalse();
-        }
-        FuncDecl attr = null;
-        if (!uexpr.tupleExpr.isRawTuple) {
-            if (attributes.containsKey(uexpr.tupleExpr.tupleName)) {
-                attr = attributes.get(uexpr.tupleExpr.tupleName);
-            } else {
-                attr = z3_ctx.mkFuncDecl(uexpr.tupleExpr.attributeName, tuple_sort, tuple_sort);
-            }
-            t = z3_ctx.mkApp(attr, t);
-        }
-        return (BoolExpr) z3_ctx.mkApp(is_null, t);
+BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
+    String colName = uexpr.tupleExpr.attributeName;
+    Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
+    if (!isColumnNullable(null, colName)) {
+        return z3_ctx.mkFalse();
     }
-
+    if (!attributes.containsKey(colName)) {
+        getOrCreateAttribute(colName);
+    }
+    FuncDecl nullFunc = null_functions.get(colName);
+    return (BoolExpr) z3_ctx.mkApp(nullFunc, t);
+}
     /*
     Used for where we only care whether the Uexpr result is empty or not,
     which mainly happens when the uexpr is inside a squash or inside a

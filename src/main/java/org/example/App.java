@@ -9,7 +9,9 @@ import org.example.uexpr.UExpr;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class App {
 
@@ -38,20 +40,19 @@ public class App {
             schemaParser.parse(schemaFile, rootSchema, typeFactory);
 
             Map<String, Map<String, Boolean>> nullConstraints = schemaParser.getNullabilityConstraints();
-
+            Map<String, List<Set<String>>> uniqueConstraints = schemaParser.getUniqueConstraints();
 //            System.out.println("Null constraints: " + nullConstraints);
-
+            SchemaContraints schemaConstraints = new SchemaContraints(nullConstraints, uniqueConstraints);
             QueryTranslator queryTranslator = new QueryTranslator(rootSchema);
-            EquivalenceChecker verifier = new EquivalenceChecker(nullConstraints);
+            EquivalenceChecker verifier = new EquivalenceChecker(schemaConstraints);
 
             // String sql1 = Files.readString(Path.of(sqlFile1));
             // String sql2 = Files.readString(Path.of(sqlFile2));
 
-//            String sql2 = "select * from orders where EXISTS (select * from lineitem where l_orderkey = o_orderkey)";
-            String sql2 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
-//            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)" +
-//                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
-            String sql1 = "SELECT o_orderkey from orders join lineitem on o_orderkey = l_orderkey";
+            String sql2 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)";
+            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)" +
+                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)";
+
 
             System.out.println("SQL 1: " + sql1);
             System.out.println("SQL 2: " + sql2);

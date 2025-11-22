@@ -21,14 +21,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 public class SchemaParser {
 
     // TableName -> (ColumnName -> IsNullable)
     private final Map<String, Map<String, Boolean>> nullabilityConstraints = new HashMap<>();
-
+    private final Map<String, List<Set<String>>> uniqueConstraints = new HashMap<>();
     public void parse(String schemaPath, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
         String ddl = "";
         try {
@@ -66,20 +65,34 @@ public class SchemaParser {
         RelDataTypeFactory.Builder builder = typeFactory.builder();
 
         nullabilityConstraints.put(tableName, new HashMap<>());
+        uniqueConstraints.put(tableName, new ArrayList<>());
 
         for (SqlNode column : columnList) {
-            if (!(column instanceof SqlColumnDeclaration)) {
-                continue;
+            if (column instanceof SqlColumnDeclaration) {
+                SqlColumnDeclaration colDecl = (SqlColumnDeclaration) column;
+                String columnName = colDecl.name.getSimple().toUpperCase();
+                SqlDataTypeSpec typeSpec = colDecl.dataType;
+                boolean isNullable = colDecl.strategy != org.apache.calcite.schema.ColumnStrategy.NOT_NULLABLE;
+                nullabilityConstraints.get(tableName).put(columnName, isNullable);
+                String typeName = typeSpec.getTypeName().getSimple().toLowerCase();
+                addTypeToBuilder(builder, columnName, typeName, typeFactory);
             }
-            SqlColumnDeclaration colDecl = (SqlColumnDeclaration) column;
-            String columnName = colDecl.name.getSimple().toUpperCase();
-            SqlDataTypeSpec typeSpec = colDecl.dataType;
+            else if (column instanceof org.apache.calcite.sql.ddl.SqlKeyConstraint) {
+                org.apache.calcite.sql.ddl.SqlKeyConstraint constraint = (org.apache.calcite.sql.ddl.SqlKeyConstraint) column;
+                org.apache.calcite.sql.SqlKind kind = constraint.getOperator().getKind();
 
-            boolean isNullable = colDecl.strategy != org.apache.calcite.schema.ColumnStrategy.NOT_NULLABLE;
-            nullabilityConstraints.get(tableName).put(columnName, isNullable);
-
-            String typeName = typeSpec.getTypeName().getSimple().toLowerCase();
-            addTypeToBuilder(builder, columnName, typeName, typeFactory);
+                if (kind == org.apache.calcite.sql.SqlKind.PRIMARY_KEY ||
+                        kind == org.apache.calcite.sql.SqlKind.UNIQUE) {
+                    SqlNodeList columns = (SqlNodeList) constraint.getOperandList().get(1);
+                    Set<String> compositeKey = new HashSet<>();
+                    for (SqlNode col : columns) {
+                        String colName = col.toString().toUpperCase();
+                        compositeKey.add(colName);
+                    }
+                    uniqueConstraints.get(tableName).add(compositeKey);
+                    System.out.println("Found Unique Key Group for " + tableName + ": " + compositeKey);
+                }
+            }
         }
 
         RelDataType rowType = builder.build();
@@ -109,4 +122,5 @@ public class SchemaParser {
     public Map<String, Map<String, Boolean>> getNullabilityConstraints() {
         return nullabilityConstraints;
     }
+    public Map<String, List<Set<String>>> getUniqueConstraints() { return uniqueConstraints;}
 }
