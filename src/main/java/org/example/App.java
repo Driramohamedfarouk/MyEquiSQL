@@ -49,8 +49,9 @@ public class App {
 
 //            String sql2 = "select * from orders where EXISTS (select * from lineitem where l_orderkey = o_orderkey)";
             String sql2 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
-            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)" +
-                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
+//            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)" +
+//                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey = o_orderkey)";
+            String sql1 = "SELECT o_orderkey from orders join lineitem on o_orderkey = l_orderkey";
 
             System.out.println("SQL 1: " + sql1);
             System.out.println("SQL 2: " + sql2);

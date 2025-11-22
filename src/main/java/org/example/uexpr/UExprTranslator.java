@@ -12,9 +12,7 @@ import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexSubQuery;
 import org.apache.calcite.sql.SqlKind;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Translates Calcite RelNode trees to U-expressions.
@@ -84,12 +82,50 @@ public class UExprTranslator {
             case "LogicalUnion":
                  result = translateUnion((LogicalUnion) node, tupleExpr);
                  break;
+            case "LogicalJoin":
+                 result = translateJoin((LogicalJoin) node);
+                 break;
             default:
                 throw new UnsupportedOperationException("Node type not supported: " + relType);
         }
 
         nodeToExpr.put(node, result);
         return result;
+    }
+
+    private UExpr translateJoin(LogicalJoin join) {
+        if (join.getJoinType() != JoinRelType.INNER) {
+            throw new UnsupportedOperationException("Only support INNER JOIN for now.");
+        }
+        if (join.getCondition().getKind() != SqlKind.EQUALS) {
+            throw new UnsupportedOperationException("Only support EQUIJOIN for now.");
+        }
+        // Get Two unique tuple names and
+        String tuple_left = freshVar();
+        String tuple_right = freshVar();
+        TupleExpr leftTupleExpr = new TupleExpr(tuple_left);
+        TupleExpr rightTupleExpr = new TupleExpr(tuple_right);
+        UExpr left = translateNode(join.getLeft(), leftTupleExpr);
+        UExpr right = translateNode(join.getRight(), rightTupleExpr);
+        // FIXME(mfd) : This is assumes that the JOIN is at the outermost scope.
+        UExpr concat = new UExprPredicateConcat("t", tuple_left, tuple_right);
+        RexCall join_cond = (RexCall) join.getCondition();
+        RexNode left_ref = join_cond.getOperands().get(0);
+        RexNode right_ref = join_cond.getOperands().get(1);
+        assert left_ref.getKind() == SqlKind.INPUT_REF;
+        assert right_ref.getKind() == SqlKind.INPUT_REF;
+        RelDataTypeField left_attr = join.getLeft().getRowType().getFieldList().get(((RexInputRef) left_ref).getIndex());
+        RelDataTypeField right_attr = join.getRight().getRowType().getFieldList().get(((RexInputRef) left_ref).getIndex());
+        UExpr not_null = new UExprNot(new UExprIsNullColPredicate(tuple_left, left_attr.getName()));
+        UExpr join_cond_uexpr = new UExprEquiJoinPredicate(tuple_left, left_attr.getName(), tuple_right, right_attr.getName(), join_cond);
+        Set<String> bound_vars = new HashSet<>();
+        bound_vars.add(tuple_left);
+        bound_vars.add(tuple_right);
+        UExpr res = new UExprSummation(bound_vars, new UExprProduct(concat, left, right, join_cond_uexpr, not_null));
+        System.out.println(res.toString());
+        // print join type
+        System.exit(0);
+        return null;
     }
 
     /**
