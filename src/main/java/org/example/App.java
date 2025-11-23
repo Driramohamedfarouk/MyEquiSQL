@@ -37,12 +37,9 @@ public class App {
             RelDataTypeFactory typeFactory = new SqlTypeFactoryImpl(RelDataTypeSystem.DEFAULT);
 
             SchemaParser schemaParser = new SchemaParser();
-            schemaParser.parse(schemaFile, rootSchema, typeFactory);
+            SchemaContraints schemaConstraints = schemaParser.parse(schemaFile, rootSchema, typeFactory);
 
-            Map<String, Map<String, Boolean>> nullConstraints = schemaParser.getNullabilityConstraints();
-            Map<String, List<Set<String>>> uniqueConstraints = schemaParser.getUniqueConstraints();
 //            System.out.println("Null constraints: " + nullConstraints);
-            SchemaContraints schemaConstraints = new SchemaContraints(nullConstraints, uniqueConstraints);
             QueryTranslator queryTranslator = new QueryTranslator(rootSchema);
             EquivalenceChecker verifier = new EquivalenceChecker(schemaConstraints);
 

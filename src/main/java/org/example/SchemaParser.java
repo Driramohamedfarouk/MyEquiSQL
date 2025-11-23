@@ -22,41 +22,96 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class SchemaParser {
 
     // TableName -> (ColumnName -> IsNullable)
     private final Map<String, Map<String, Boolean>> nullabilityConstraints = new HashMap<>();
     private final Map<String, List<Set<String>>> uniqueConstraints = new HashMap<>();
-    public void parse(String schemaPath, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
-        String ddl = "";
+    public final Map<String, List<ForeignKeyInfo>> foreignKeys = new HashMap<>();
+
+    public SchemaContraints parse(String schemaPath, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
+        String ddl;
         try {
             ddl = Files.readString(Paths.get(schemaPath), StandardCharsets.UTF_8);
         } catch (IOException e) {
             e.printStackTrace();
-            return;
+            return null;
         }
 
         String[] ddl_statements = ddl.split(";");
+
         SqlParser.Config ddl_config = SqlParser.config()
                 .withParserFactory(SqlDdlParserImpl.FACTORY)
                 .withConformance(SqlConformanceEnum.MYSQL_5)
                 .withLex(Lex.MYSQL);
 
         for (String statement : ddl_statements) {
-            if (statement.trim().isEmpty())
-                continue;
-            SqlParser ddl_parser = SqlParser.create(statement.trim(), ddl_config);
+            String rawStmt = statement.trim();
+            if (rawStmt.isEmpty()) continue;
+
+            String tableName = extractTableName(rawStmt);
+            if (tableName != null) {
+                rawStmt = extractAndRemoveForeignKeys(tableName, rawStmt);
+            }
+
+            SqlParser ddl_parser = SqlParser.create(rawStmt, ddl_config);
             SqlNode sqlNode;
             try {
                 sqlNode = ddl_parser.parseStmt();
             } catch (SqlParseException e) {
                 throw new RuntimeException("Error parsing schema: " + e.getMessage(), e);
             }
+
             if (sqlNode instanceof SqlCreateTable) {
                 handleCreateTable((SqlCreateTable) sqlNode, rootSchema, typeFactory);
             }
         }
+        return new SchemaContraints(nullabilityConstraints, uniqueConstraints, foreignKeys);
+    }
+
+    private String extractTableName(String stmt) {
+        Pattern p = Pattern.compile("CREATE\\s+TABLE\\s+`?([a-zA-Z0-9_]+)`?", Pattern.CASE_INSENSITIVE);
+        Matcher m = p.matcher(stmt);
+        if (m.find()) {
+            return m.group(1).toUpperCase();
+        }
+        return null;
+    }
+
+    private String extractAndRemoveForeignKeys(String tableName, String stmt) {
+        foreignKeys.putIfAbsent(tableName, new ArrayList<>());
+
+        Pattern fkPattern = Pattern.compile(
+                "FOREIGN\\s+KEY\\s*\\(([^)]+)\\)\\s*REFERENCES\\s*`?([a-zA-Z0-9_]+)`?\\s*\\(([^)]+)\\)(?:[^,)]*)?",
+                Pattern.CASE_INSENSITIVE
+        );
+
+        Matcher m = fkPattern.matcher(stmt);
+        while (m.find()) {
+            String sourceColsRaw = m.group(1);
+            String targetTable = m.group(2).toUpperCase();
+            String targetColsRaw = m.group(3);
+            String[] sources = sourceColsRaw.split(",");
+            String[] targets = targetColsRaw.split(",");
+            if (sources.length == targets.length) {
+                for (int i = 0; i < sources.length; i++) {
+                    String myCol = sources[i].trim().replaceAll("`", "").toUpperCase();
+                    String targetCol = targets[i].trim().replaceAll("`", "").toUpperCase();
+
+                    foreignKeys.get(tableName).add(new ForeignKeyInfo(myCol, targetTable, targetCol));
+                    System.out.println("Extracted FK: " + tableName + "." + myCol + " -> " + targetTable + "." + targetCol);
+                }
+            } else {
+                System.err.println("Warning: FK column count mismatch for table " + tableName);
+            }
+        }
+        String cleanedStmt = m.replaceAll("");
+        cleanedStmt = cleanedStmt.replaceAll(",(?:\\s*,)+", ",");
+        cleanedStmt = cleanedStmt.replaceAll(",\\s*\\)", ")");
+        return cleanedStmt;
     }
 
     private void handleCreateTable(SqlCreateTable createTable, SchemaPlus rootSchema, RelDataTypeFactory typeFactory) {
@@ -86,11 +141,10 @@ public class SchemaParser {
                     SqlNodeList columns = (SqlNodeList) constraint.getOperandList().get(1);
                     Set<String> compositeKey = new HashSet<>();
                     for (SqlNode col : columns) {
-                        String colName = col.toString().toUpperCase();
-                        compositeKey.add(colName);
+                        compositeKey.add(col.toString().toUpperCase());
                     }
                     uniqueConstraints.get(tableName).add(compositeKey);
-                    System.out.println("Found Unique Key Group for " + tableName + ": " + compositeKey);
+                    System.out.println("Found Unique Key Group: " + compositeKey);
                 }
             }
         }

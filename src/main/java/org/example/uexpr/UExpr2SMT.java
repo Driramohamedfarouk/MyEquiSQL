@@ -4,6 +4,7 @@ package org.example.uexpr;
 import com.microsoft.z3.*;
 import org.apache.calcite.rel.logical.LogicalFilter;
 import org.apache.calcite.rex.RexNode;
+import org.example.ForeignKeyInfo;
 import org.example.SchemaContraints;
 
 import java.util.*;
@@ -49,32 +50,66 @@ public class UExpr2SMT {
         this.schemaConstraints = schemaConstraints;
     }
 
-public FuncDecl getOrCreateAttribute(String colName) {
-    if (attributes.containsKey(colName)) {
-        return attributes.get(colName);
-    }
-    FuncDecl valFunc = z3_ctx.mkFuncDecl(colName, tuple_sort, z3_ctx.getIntSort());
-    attributes.put(colName, valFunc);
-    FuncDecl nullFunc = z3_ctx.mkFuncDecl(colName + "_is_null", tuple_sort, z3_ctx.getBoolSort());
-    null_functions.put(colName, nullFunc);
-    if (!isColumnNullable(null, colName)) {
-        Expr t_gen = z3_ctx.mkConst("t_gen_" + colName, tuple_sort);
+    public FuncDecl getOrCreateAttribute(String colName) {
+        if (attributes.containsKey(colName)) {
+            return attributes.get(colName);
+        }
+        FuncDecl valFunc = z3_ctx.mkFuncDecl(colName, tuple_sort, z3_ctx.getIntSort());
+        attributes.put(colName, valFunc);
+        FuncDecl nullFunc = z3_ctx.mkFuncDecl(colName + "_is_null", tuple_sort, z3_ctx.getBoolSort());
+        null_functions.put(colName, nullFunc);
+        if (!isColumnNullable(null, colName)) {
+            Expr t_gen = z3_ctx.mkConst("t_gen_" + colName, tuple_sort);
 
-        BoolExpr alwaysNotNull = z3_ctx.mkForall(
+            BoolExpr alwaysNotNull = z3_ctx.mkForall(
                 new Expr[]{t_gen},
                 z3_ctx.mkEq(
                         z3_ctx.mkApp(nullFunc, t_gen),
                         z3_ctx.mkFalse()
                 ),
                 1, null, null, null, null
-        );
-        axioms.add(alwaysNotNull);
-        System.out.println("Generated Axiom: " + colName + " is never NULL.");
+            );
+            axioms.add(alwaysNotNull);
+            System.out.println("Generated Axiom: " + colName + " is never NULL.");
+        }
+        return valFunc;
     }
-    return valFunc;
-}
-    // In UExpr2SMT.java
 
+
+    private void generateFKAxioms(String tableName, FuncDecl tableFunc) {
+        if (!schemaConstraints.getForeignKeys().containsKey(tableName)) return;
+
+        for (ForeignKeyInfo fk : schemaConstraints.getForeignKeys().get(tableName)) {
+            FuncDecl myColFunc = getOrCreateAttribute(fk.myCol); // Child column
+            FuncDecl targetTableFunc = rel_funcdecls.get(tableName);
+            FuncDecl targetColFunc = getOrCreateAttribute(fk.targetCol);
+
+            Expr t_child = z3_ctx.mkConst("t_child_" + tableName, tuple_sort);
+            Expr t_parent = z3_ctx.mkConst("t_parent_" + fk.targetTable, tuple_sort);
+
+
+            BoolExpr childExists = z3_ctx.mkGt((ArithExpr) tableFunc.apply(t_child), z3_ctx.mkInt(0));
+            BoolExpr parentExists = z3_ctx.mkGt((ArithExpr) targetTableFunc.apply(t_parent), z3_ctx.mkInt(0));
+            BoolExpr valuesMatch = z3_ctx.mkEq(
+                    z3_ctx.mkApp(myColFunc, t_child),
+                    z3_ctx.mkApp(targetColFunc, t_parent)
+            );
+
+            BoolExpr existsParent = z3_ctx.mkExists(
+                    new Expr[]{t_parent},
+                    z3_ctx.mkAnd(parentExists, valuesMatch),
+                    1, null, null, null, null
+            );
+
+            BoolExpr fkAxiom = z3_ctx.mkForall(
+                    new Expr[]{t_child},
+                    z3_ctx.mkImplies(childExists, existsParent),
+                    1, null, null, null, null
+            );
+
+//            axioms.add(fkAxiom);
+        }
+    }
     private void generateUniqueAxioms(String tableName, FuncDecl tableFunc) {
         if (schemaConstraints.getUniquenessConstraints() == null || !schemaConstraints.getUniquenessConstraints().containsKey(tableName)) return;
 
@@ -190,6 +225,7 @@ public FuncDecl getOrCreateAttribute(String colName) {
             rel = z3_ctx.mkFuncDecl(table.getTableName(), tuple_sort, z3_ctx.getIntSort());
             rel_funcdecls.put(table.getTableName(), rel);
             generateUniqueAxioms(table.getTableName(), rel);
+            generateFKAxioms(table.getTableName(), rel);
         }
         ArithExpr f = (ArithExpr) rel.apply(tuple_stack.peek());
         System.out.println("Func Apply : " + f.toString());

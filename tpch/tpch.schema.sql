@@ -10,8 +10,8 @@ CREATE TABLE nation (
                         n_name      integer NOT NULL,
                         n_regionkey integer  NOT NULL,
                         n_comment   integer,
-                        PRIMARY KEY (n_nationkey)
---                         FOREIGN KEY (n_regionkey) REFERENCES region (r_regionkey) ON DELETE CASCADE
+                        PRIMARY KEY (n_nationkey),
+                        FOREIGN KEY (n_regionkey) REFERENCES region (r_regionkey) ON DELETE CASCADE
 );
 
 CREATE TABLE part (
@@ -35,8 +35,8 @@ CREATE TABLE supplier (
                           s_phone     integer        NOT NULL,
                           s_acctbal   integer   NOT NULL,
                           s_comment   integer   NOT NULL,
-                          PRIMARY KEY (s_suppkey)
---                           FOREIGN KEY (s_nationkey) REFERENCES nation (n_nationkey) ON DELETE CASCADE
+                          PRIMARY KEY (s_suppkey),
+                          FOREIGN KEY (s_nationkey) REFERENCES nation (n_nationkey) ON DELETE CASCADE
 );
 
 CREATE TABLE partsupp (
@@ -45,9 +45,9 @@ CREATE TABLE partsupp (
                           ps_availqty   integer        NOT NULL,
                           ps_supplycost integer NOT NULL,
                           ps_comment    integer   NOT NULL,
-                          PRIMARY KEY (ps_partkey, ps_suppkey)
---                           FOREIGN KEY (ps_partkey) REFERENCES part (p_partkey) ON DELETE CASCADE,
---                           FOREIGN KEY (ps_suppkey) REFERENCES supplier (s_suppkey) ON DELETE CASCADE
+                          PRIMARY KEY (ps_partkey, ps_suppkey),
+                          FOREIGN KEY (ps_partkey) REFERENCES part (p_partkey) ON DELETE CASCADE,
+                          FOREIGN KEY (ps_suppkey) REFERENCES supplier (s_suppkey) ON DELETE CASCADE
 );
 
 CREATE TABLE customer (
@@ -59,8 +59,8 @@ CREATE TABLE customer (
                           c_acctbal    integer NOT NULL,
                           c_mktsegment integer       NOT NULL,
                           c_comment    integer   NOT NULL,
-                          PRIMARY KEY (c_custkey)
---                           FOREIGN KEY (c_nationkey) REFERENCES nation (n_nationkey) ON DELETE CASCADE
+                          PRIMARY KEY (c_custkey),
+                          FOREIGN KEY (c_nationkey) REFERENCES nation (n_nationkey) ON DELETE CASCADE
 );
 
 CREATE TABLE orders (
@@ -73,8 +73,8 @@ CREATE TABLE orders (
                         o_clerk         integer       NOT NULL,
                         o_shippriority  integer        NOT NULL,
                         o_comment       integer    NOT NULL,
-                        PRIMARY KEY (o_orderkey)
---                         FOREIGN KEY (o_custkey) REFERENCES customer (c_custkey) ON DELETE CASCADE
+                        PRIMARY KEY (o_orderkey),
+                        FOREIGN KEY (o_custkey) REFERENCES customer (c_custkey) ON DELETE CASCADE
 );
 
 CREATE TABLE lineitem (
@@ -94,7 +94,7 @@ CREATE TABLE lineitem (
                           l_shipinstruct  integer       NOT NULL,
                           l_shipmode      integer       NOT NULL,
                           l_comment       integer    NOT NULL,
-                          PRIMARY KEY (l_orderkey, l_linenumber)
---                           FOREIGN KEY (l_orderkey) REFERENCES orders (o_orderkey) ON DELETE CASCADE,
---                           FOREIGN KEY (l_partkey, l_suppkey) REFERENCES partsupp (ps_partkey, ps_suppkey) ON DELETE CASCADE
+                          PRIMARY KEY (l_orderkey, l_linenumber),
+                          FOREIGN KEY (l_orderkey) REFERENCES orders (o_orderkey) ON DELETE CASCADE,
+                          FOREIGN KEY (l_partkey, l_suppkey) REFERENCES partsupp (ps_partkey, ps_suppkey) ON DELETE CASCADE
 );
