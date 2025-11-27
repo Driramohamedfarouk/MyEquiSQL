@@ -1,0 +1,86 @@
+SELECT * FROM region
+
+SELECT r_regionkey, r_name, r_comment FROM region
+
+SELECT * FROM nation
+
+SELECT * FROM nation where 1=1
+
+SELECT * FROM supplier WHERE s_acctbal > 10
+
+SELECT * FROM supplier WHERE NOT (s_acctbal <= 10)
+
+SELECT * FROM nation WHERE n_regionkey = 1
+
+SELECT * FROM nation WHERE (n_regionkey = 1) AND (1 = 1)
+
+SELECT * FROM customer WHERE c_acctbal > 0 AND c_mktsegment = 1
+
+SELECT * FROM customer WHERE c_mktsegment = 1 AND c_acctbal > 0
+
+SELECT * FROM customer WHERE c_mktsegment = 2 OR c_mktsegment = 3 
+
+SELECT * FROM customer WHERE c_mktsegment IN (2, 3) 
+
+SELECT * FROM orders WHERE o_orderstatus = 1 AND o_orderstatus = 1 
+
+SELECT * FROM orders WHERE o_orderstatus = 1
+
+select * from lineitem where l_quantity = 10
+UNION ALL
+select * from lineitem where l_quantity = 11
+
+select * from lineitem where l_quantity = 10 or l_quantity = 11
+
+select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)
+
+select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)
+AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)
+
+SELECT * FROM supplier
+WHERE s_suppkey IN (
+    SELECT ps_suppkey
+    FROM partsupp
+    WHERE ps_partkey IN (
+        SELECT p_partkey FROM part WHERE p_size > 20
+    )
+)
+
+SELECT * FROM supplier
+WHERE s_suppkey IN (
+    SELECT ps_suppkey FROM partsupp
+    WHERE ps_partkey IN (
+        SELECT p_partkey FROM part WHERE p_size > 20
+    )
+) AND s_suppkey IN (
+    SELECT ps_suppkey FROM partsupp
+    WHERE ps_partkey IN (
+        SELECT p_partkey FROM part WHERE p_size > 20
+    )
+)
+
+SELECT *
+FROM lineitem
+WHERE l_orderkey IN (
+    SELECT o_orderkey
+    FROM orders
+    WHERE o_totalprice > 5000
+)
+AND l_suppkey IN (
+    SELECT s_suppkey
+    FROM supplier
+    WHERE s_acctbal > 0
+)
+
+SELECT *
+FROM lineitem l
+WHERE EXISTS (
+    SELECT 1 FROM orders o
+    WHERE o.o_orderkey = l.l_orderkey
+      AND o.o_totalprice > 5000
+)
+AND EXISTS (
+    SELECT 1 FROM supplier s
+    WHERE s.s_suppkey = l.l_suppkey
+      AND s.s_acctbal > 0
+)
