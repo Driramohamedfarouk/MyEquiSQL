@@ -150,6 +150,10 @@ public class MyRexVisitor extends RexVisitorImpl<BoolExpr> {
                return z3_ctx.mkLt(operands.get(0).accept(helper), operands.get(1).accept(helper));
             case ">":
                 return z3_ctx.mkGt(operands.get(0).accept(helper), operands.get(1).accept(helper));
+            case "<=":
+                return z3_ctx.mkLe(operands.get(0).accept(helper), operands.get(1).accept(helper));
+            case ">=":
+                return z3_ctx.mkGe(operands.get(0).accept(helper), operands.get(1).accept(helper));
             case "AND":
                 return z3_ctx.mkAnd(operands.stream().map(o -> o.accept(this)).toArray(BoolExpr[]::new));
             case "OR":

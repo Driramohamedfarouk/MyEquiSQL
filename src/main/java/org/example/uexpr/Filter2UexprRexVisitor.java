@@ -58,7 +58,8 @@ public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
             case "OR":
                 return new UExprProduct(operands.stream().map(o -> o.accept(this)).toArray(UExpr[]::new));
             case "NOT":
-                throw new UnsupportedOperationException("Unsupported operator: " + op);
+                // XXX(mfd) : Return the predicate as is, it contains not in the RexNode.
+                return operands.get(0).accept(this);
             case "AND":
                 return new UExprProduct(operands.stream().map(o -> o.accept(this)).toArray(UExpr[]::new));
             default:

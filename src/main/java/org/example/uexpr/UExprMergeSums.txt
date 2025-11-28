@@ -1,0 +1,29 @@
+//package org.example.uexpr;
+//
+//public class UExprMergeSums {
+//    // Very simple merge for now, just merge a parent and a child if both are of summation type.
+//    UExpr original;
+//    UExpr res;
+//
+//    public UExprMergeSums(UExpr original) {
+//        this.original = original;
+//    }
+//
+//     public UExpr mergeSums() {
+//
+//        if (uexpr.children().isEmpty()) {
+//            return;
+//        }
+//        if (uexpr.kind() == UExprKind.SUMMATION) {
+//            UExprSummation summation = (UExprSummation) uexpr;
+//            if (summation.body.kind() == UExprKind.SUMMATION) {
+//                UExprSummation internal_summation = (UExprSummation) summation.body;
+//                summation.boundVars.addAll(internal_summation.boundVars);
+//                summation.body = internal_summation.body;
+//            }
+//        }
+//        for (UExpr child : uexpr.children()) {
+//            mergeSums(child);
+//        }
+//    }
+//}
