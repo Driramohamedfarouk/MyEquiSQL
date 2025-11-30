@@ -10,5 +10,7 @@ public enum UExprKind {
     DISTINCT, // ||e|| - converts any positive count to 1
     RAW_PREDICATE,
     NOT, // !e - converts any positive count to 0
-    IS_NULL_PREDICATE // [IsNull(a(t))]
+    IS_NULL_PREDICATE, // [IsNull(a(t))]
+    CONCAT_PREDICATE, // [ t = concat(t0, t1)]
+    EQUIJOIN_PREDICATE // [al(tl) = ar(tr)]
 }
