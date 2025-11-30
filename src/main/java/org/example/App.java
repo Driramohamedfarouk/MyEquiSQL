@@ -13,9 +13,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
 public class App {
 
-    public static void main(String[] args) {
+    public static void verify(String schemaFile, String sql1, String sql2) {
+        try {
+            SchemaPlus rootSchema = Frameworks.createRootSchema(true);
+            RelDataTypeFactory typeFactory = new SqlTypeFactoryImpl(RelDataTypeSystem.DEFAULT);
+
+            SchemaParser schemaParser = new SchemaParser();
+            SchemaContraints schemaConstraints = schemaParser.parse(schemaFile, rootSchema, typeFactory);
+
+//            System.out.println("Null constraints: " + nullConstraints);
+            QueryTranslator queryTranslator = new QueryTranslator(rootSchema);
+            EquivalenceChecker verifier = new EquivalenceChecker(schemaConstraints);
+
+            System.out.println("SQL 1: " + sql1);
+            System.out.println("SQL 2: " + sql2);
+
+            UExpr u1 = queryTranslator.translate(sql1);
+            UExpr u2 = queryTranslator.translate(sql2);
+
+            verifier.check(u1, u2);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
 //        if (args.length < 3) {
 //            System.err.println("Usage: java Main <schemaFile> <sqlFile1> <sqlFile2>");
 //            System.exit(1);
@@ -29,39 +57,20 @@ public class App {
 //        System.out.println("SQL2  : " + sqlFile2);
 
         String schemaFile = "tpch/tpch.schema.sql";
-        String sqlFile1 = "tpch/q1.sql";
-        String sqlFile2 = "tpch/q2.sql";
 
-        try {
-            SchemaPlus rootSchema = Frameworks.createRootSchema(true);
-            RelDataTypeFactory typeFactory = new SqlTypeFactoryImpl(RelDataTypeSystem.DEFAULT);
+	String content = Files.readString(Path.of("tpch/test_sql.txt"));
 
-            SchemaParser schemaParser = new SchemaParser();
-            SchemaContraints schemaConstraints = schemaParser.parse(schemaFile, rootSchema, typeFactory);
-
-//            System.out.println("Null constraints: " + nullConstraints);
-            QueryTranslator queryTranslator = new QueryTranslator(rootSchema);
-            EquivalenceChecker verifier = new EquivalenceChecker(schemaConstraints);
-
-            // String sql1 = Files.readString(Path.of(sqlFile1));
-            // String sql2 = Files.readString(Path.of(sqlFile2));
-
-            String sql2 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)";
-            String sql1 = "select * from orders where o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)" +
-                    " AND o_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 1)";
-
-
-            System.out.println("SQL 1: " + sql1);
-            System.out.println("SQL 2: " + sql2);
-
-            // 4. Run Pipeline
-            UExpr u1 = queryTranslator.translate(sql1);
-            UExpr u2 = queryTranslator.translate(sql2);
-
-            verifier.check(u1, u2);
-
-        } catch (Exception e) {
-            e.printStackTrace();
+        List<String> sqlList = Pattern.compile("\\r?\\n\\s*\\r?\\n")
+                .splitAsStream(content)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
+         
+        for (int i = 0; i < sqlList.size(); i+=2) {
+            System.out.println("SQL #" + (i+1) + ":\n" + sqlList.get(i));
+            System.out.println("---------------------");
+            verify(schemaFile, sqlList.get(i), sqlList.get(i+1));
         }
+
     }
 }
