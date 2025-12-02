@@ -59,28 +59,3 @@ WHERE s_suppkey IN (
     )
 )
 
-SELECT *
-FROM lineitem
-WHERE l_orderkey IN (
-    SELECT o_orderkey
-    FROM orders
-    WHERE o_totalprice > 5000
-)
-AND l_suppkey IN (
-    SELECT s_suppkey
-    FROM supplier
-    WHERE s_acctbal > 0
-)
-
-SELECT *
-FROM lineitem l
-WHERE EXISTS (
-    SELECT 1 FROM orders o
-    WHERE o.o_orderkey = l.l_orderkey
-      AND o.o_totalprice > 5000
-)
-AND EXISTS (
-    SELECT 1 FROM supplier s
-    WHERE s.s_suppkey = l.l_suppkey
-      AND s.s_acctbal > 0
-)
