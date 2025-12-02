@@ -59,3 +59,10 @@ WHERE s_suppkey IN (
     )
 )
 
+SELECT * from lineitem where 1 = 0
+
+SELECT * from lineitem where
+l_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 20)
+AND
+l_orderkey IN ( select l_orderkey from lineitem where l_orderkey < 3 )
+

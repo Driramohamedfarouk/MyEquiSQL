@@ -423,15 +423,21 @@ public class UExpr2SMT {
     }
 
     private BoolExpr transformRawEqPredicate2Bool(UExprRawPredicate uexpr) {
+        /// TOO_HACKY(mfd): Since I know that the only case where we do
+        /// equality in projection of the form a1(t1) = a2(t2) only in
+        /// the WHERE a1 IN case, I will treat them as an integer equality
+        ///  since we already assume that all columns are integers.
+        boolean is_column_nullable = isColumnNullable(null, uexpr.attributeName);
+        boolean treat_as_integer_equality = !is_column_nullable && !uexpr.tupleExpr.isRawTuple;
         Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
         Expr t1 = tuple_map.get(uexpr.tupleName);
-        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName, true);
+        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName, !treat_as_integer_equality);
         Expr lhs_expr = null;
         if (uexpr.tupleExpr.isRawTuple) {
             lhs_expr = t;
         } else {
             // Make a function call to the tuple variable.
-            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName, true);
+            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName, !treat_as_integer_equality);
             lhs_expr = f.apply(t);
         }
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
