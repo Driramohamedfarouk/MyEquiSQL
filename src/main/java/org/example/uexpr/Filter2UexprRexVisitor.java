@@ -1,6 +1,7 @@
 package org.example.uexpr;
 
 import com.microsoft.z3.BoolExpr;
+import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.logical.LogicalFilter;
 import org.apache.calcite.rel.type.RelDataTypeField;
 import org.apache.calcite.rex.*;
@@ -62,6 +63,8 @@ public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
                 return operands.get(0).accept(this);
             case "AND":
                 return new UExprProduct(operands.stream().map(o -> o.accept(this)).toArray(UExpr[]::new));
+            case "IS NULL":
+                return isNullHelper(operands.get(0), filter.getInput());
             default:
                 throw new UnsupportedOperationException("Unsupported operator: " + op);
         }
@@ -160,5 +163,19 @@ public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
         System.out.println("visitEach: " + exprs);
         throw new UnsupportedOperationException("Not supported yet.");
         // RexVisitor.super.visitEach(exprs);
+    }
+
+    private UExpr isNullHelper(RexNode node, RelNode inputRef) {
+        // We handle two cases for is null
+        if (node instanceof RexInputRef) {
+            // cast to RexInputRef
+            RexInputRef ref = (RexInputRef) node;
+            String colName = inputRef.getRowType().getFieldList().get(ref.getIndex()).getName();
+            return new UExprIsNullColPredicate("t", colName);
+        }
+        if (node instanceof RexLiteral) {
+            return new UExprTrivialPredicate(false);
+        }
+        throw new UnsupportedOperationException("Is Null supports only input ref and literal for now " + node.getType());
     }
 }

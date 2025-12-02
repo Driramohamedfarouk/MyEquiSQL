@@ -333,6 +333,13 @@ public class UExpr2SMT {
                 return transformIsNullPredicate((UExprIsNullColPredicate) uexpr);
             case CONCAT_PREDICATE:
                 return transformConcatPredicate((UExprPredicateConcat) uexpr);
+            case TRIVIAL_PREDICATE:
+                UExprTrivialPredicate trivial_predicate = (UExprTrivialPredicate) uexpr;
+                if (trivial_predicate.value == true) {
+                    return z3_ctx.mkInt(1);
+                } else {
+                    return z3_ctx.mkInt(0);
+                }
             default:
                 throw new UnsupportedOperationException("Unsupported UExpr: " + uexpr.toString());
         }

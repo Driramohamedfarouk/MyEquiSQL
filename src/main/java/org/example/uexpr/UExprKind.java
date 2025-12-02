@@ -12,5 +12,6 @@ public enum UExprKind {
     NOT, // !e - converts any positive count to 0
     IS_NULL_PREDICATE, // [IsNull(a(t))]
     CONCAT_PREDICATE, // [ t = concat(t0, t1)]
-    EQUIJOIN_PREDICATE // [al(tl) = ar(tr)]
+    EQUIJOIN_PREDICATE, // [al(tl) = ar(tr)]
+    TRIVIAL_PREDICATE // [true] or [false]
 }

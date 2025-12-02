@@ -66,3 +66,14 @@ l_orderkey IN ( select l_orderkey from lineitem where l_orderkey > 20)
 AND
 l_orderkey IN ( select l_orderkey from lineitem where l_orderkey < 3 )
 
+select * from orders where 1 = 0
+
+select * from orders where o_orderkey IS NULL
+
+select * from orders
+
+select * from orders where o_orderkey IS NOT NULL
+
+select * from orders
+
+select * from orders where 1 IS NOT NULL
