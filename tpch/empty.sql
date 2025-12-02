@@ -1,4 +1,4 @@
-select * from orders where 1 = 0
+select * from orders where false
 
 select * from orders where o_orderkey IS NULL
 

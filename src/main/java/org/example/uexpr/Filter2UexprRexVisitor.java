@@ -4,10 +4,12 @@ import com.microsoft.z3.BoolExpr;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.logical.LogicalFilter;
 import org.apache.calcite.rel.type.RelDataTypeField;
+import org.apache.calcite.rel.type.RelDataTypeSystem;
 import org.apache.calcite.rex.*;
 import org.apache.calcite.sql.SqlKind;
 
 import java.util.List;
+import java.util.Objects;
 
 public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
 
@@ -35,8 +37,8 @@ public class Filter2UexprRexVisitor extends RexVisitorImpl<UExpr> {
 
     @Override
     public UExpr visitLiteral(RexLiteral literal) {
-        System.out.println("visitLiteral: " + literal);
-        throw new UnsupportedOperationException("visitLiteral not supported yet.");
+        assert Objects.equals(literal.getType().toString(), "BOOLEAN");
+        return new UExprTrivialPredicate((boolean) literal.getValue());
     }
 
     @Override
