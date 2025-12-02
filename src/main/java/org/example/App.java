@@ -49,16 +49,15 @@ public class App {
 //            System.exit(1);
 //        }
 //
-//        String schemaFile = args[0];
-//        String sqlFile1   = args[1];
+        String schemaFile = args[0];
+        String sqlFile1   = args[1];
 //        String sqlFile2   = args[2];
 //        System.out.println("Schema: " + schemaFile);
 //        System.out.println("SQL1  : " + sqlFile1);
 //        System.out.println("SQL2  : " + sqlFile2);
+//        String schemaFile = "tpch/tpch.schema.sql";
 
-        String schemaFile = "tpch/tpch.schema.sql";
-
-	String content = Files.readString(Path.of("tpch/test_sql.txt"));
+	String content = Files.readString(Path.of(sqlFile1));
 
         List<String> sqlList = Pattern.compile("\\r?\\n\\s*\\r?\\n")
                 .splitAsStream(content)
