@@ -19,7 +19,7 @@ public class UExprPredicateConcat implements UExpr {
 
     @Override
     public UExprKind kind() {
-        return null;
+        return UExprKind.CONCAT_PREDICATE;
     }
 
     @Override

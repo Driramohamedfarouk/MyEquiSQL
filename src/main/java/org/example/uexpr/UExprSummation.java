@@ -10,7 +10,7 @@ import java.util.Set;
  */
 public class UExprSummation implements UExpr {
     public final Set<String> boundVars;
-    public final UExpr body;
+    public UExpr body;
 
     public UExprSummation(Set<String> boundVars, UExpr body) {
         this.boundVars = new HashSet<>(boundVars);

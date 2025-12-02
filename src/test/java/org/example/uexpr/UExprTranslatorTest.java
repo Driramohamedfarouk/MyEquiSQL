@@ -135,7 +135,7 @@ public class UExprTranslatorTest extends TestCase {
         // Should have table and one combined predicate
         assertEquals(2, prod.getFactors().size());
         assertEquals(UExprKind.TABLE, prod.getFactors().get(0).kind());
-        assertEquals(UExprKind.PREDICATE, prod.getFactors().get(1).kind());
+        assertEquals(UExprKind.MULTIPLY, prod.getFactors().get(1).kind());
     }
 
 }

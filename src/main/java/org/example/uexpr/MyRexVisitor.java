@@ -33,7 +33,7 @@ class ArithExprHelper extends RexVisitorImpl<ArithExpr> {
         System.out.println(colName);
 
         if (visitor.uExpr2SMT.attributes.containsKey(colName)) {
-            col = visitor.uExpr2SMT.getOrCreateAttribute(colName);
+            col = visitor.uExpr2SMT.getOrCreateAttribute(colName, false);
         } else {
             // TODO(mfd) : The function returns the type of the tuple, for now we assume that all columns are integers.
             col = z3_ctx.mkFuncDecl(colName, visitor.uExpr2SMT.tuple_sort , z3_ctx.getIntSort());

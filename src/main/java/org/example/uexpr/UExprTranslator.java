@@ -108,7 +108,7 @@ public class UExprTranslator {
         UExpr left = translateNode(join.getLeft(), leftTupleExpr);
         UExpr right = translateNode(join.getRight(), rightTupleExpr);
         // FIXME(mfd) : This is assumes that the JOIN is at the outermost scope.
-        UExpr concat = new UExprPredicateConcat("t", tuple_left, tuple_right);
+//        UExpr concat = new UExprPredicateConcat("t", tuple_left, tuple_right);
         RexCall join_cond = (RexCall) join.getCondition();
         RexNode left_ref = join_cond.getOperands().get(0);
         RexNode right_ref = join_cond.getOperands().get(1);
@@ -121,11 +121,7 @@ public class UExprTranslator {
         Set<String> bound_vars = new HashSet<>();
         bound_vars.add(tuple_left);
         bound_vars.add(tuple_right);
-        UExpr res = new UExprSummation(bound_vars, new UExprProduct(concat, left, right, join_cond_uexpr, not_null));
-        System.out.println(res.toString());
-        // print join type
-        System.exit(0);
-        return null;
+        return new UExprDistinct(new UExprSummation(bound_vars, new UExprProduct(left, right, join_cond_uexpr, not_null)));
     }
 
     /**

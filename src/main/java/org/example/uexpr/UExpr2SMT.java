@@ -19,16 +19,21 @@ public class UExpr2SMT {
     // it will have the name "t",
     Expr global_tuple;
     FuncDecl is_null;
+    // A concat uninterpreted function that takes two tuples and returns a tuple.
+    FuncDecl concat;
 
     Stack<Expr> tuple_stack;
     // maps a tuple name to the Z3 Object constant.
     Map<String, Expr> tuple_map;
+    // These represent the bound vars in the current scope.
+    Set<Expr> bound_vars;
 
     /*
     These functions for each attribute, takes a tuple as input and returns
     the values of the attribute for that tuple.
      */
     public Map<String, FuncDecl> attributes;
+    public Map<String, FuncDecl> attributes_tuple;
     public Map<String, FuncDecl> null_functions;
     private final SchemaContraints schemaConstraints;
     private final List<BoolExpr> axioms = new ArrayList<>();
@@ -40,6 +45,7 @@ public class UExpr2SMT {
         this.tuple_sort = z3_ctx.mkUninterpretedSort("Tuple");
         this.rel_funcdecls = new HashMap<>();
         this.attributes = new HashMap<>();
+        this.attributes_tuple = new HashMap<>();
         this.null_functions = new HashMap<>();
         this.global_tuple = z3_ctx.mkConst("t", tuple_sort);
         this.is_null = z3_ctx.mkFuncDecl("is_null", tuple_sort, z3_ctx.getBoolSort());
@@ -48,14 +54,25 @@ public class UExpr2SMT {
         this.tuple_map = new HashMap<>();
         this.tuple_map.put("t", global_tuple);
         this.schemaConstraints = schemaConstraints;
+        this.concat = z3_ctx.mkFuncDecl("concat", new Sort[]{tuple_sort, tuple_sort} , tuple_sort);
+        this.bound_vars = new HashSet<>();
     }
 
-    public FuncDecl getOrCreateAttribute(String colName) {
-        if (attributes.containsKey(colName)) {
+    public FuncDecl getOrCreateAttribute(String colName, boolean returns_tuple) {
+        if (!returns_tuple && attributes.containsKey(colName)) {
             return attributes.get(colName);
         }
-        FuncDecl valFunc = z3_ctx.mkFuncDecl(colName, tuple_sort, z3_ctx.getIntSort());
-        attributes.put(colName, valFunc);
+        if (returns_tuple && attributes_tuple.containsKey(colName+"_t")) {
+            return attributes_tuple.get(colName+"_t");
+        }
+        FuncDecl valFunc = null;
+        if (returns_tuple) {
+            valFunc = z3_ctx.mkFuncDecl(colName+"_t", new Sort[]{tuple_sort}, tuple_sort);
+            attributes_tuple.put(colName+"_t", valFunc);
+        } else {
+            valFunc = z3_ctx.mkFuncDecl(colName, tuple_sort, z3_ctx.getIntSort());
+            attributes.put(colName, valFunc);
+        }
         FuncDecl nullFunc = z3_ctx.mkFuncDecl(colName + "_is_null", tuple_sort, z3_ctx.getBoolSort());
         null_functions.put(colName, nullFunc);
         if (!isColumnNullable(null, colName)) {
@@ -79,13 +96,15 @@ public class UExpr2SMT {
     private void generateFKAxioms(String tableName, FuncDecl tableFunc) {
         if (!schemaConstraints.getForeignKeys().containsKey(tableName)) return;
 
+        System.out.println("Generating FK Axioms for Table: " + tableName);
         for (ForeignKeyInfo fk : schemaConstraints.getForeignKeys().get(tableName)) {
-            FuncDecl myColFunc = getOrCreateAttribute(fk.myCol); // Child column
+            FuncDecl myColFunc = getOrCreateAttribute(fk.myCol, false); // Child column
             FuncDecl targetTableFunc = rel_funcdecls.get(tableName);
-            FuncDecl targetColFunc = getOrCreateAttribute(fk.targetCol);
+            FuncDecl targetColFunc = getOrCreateAttribute(fk.targetCol, false);
 
             Expr t_child = z3_ctx.mkConst("t_child_" + tableName, tuple_sort);
             Expr t_parent = z3_ctx.mkConst("t_parent_" + fk.targetTable, tuple_sort);
+            System.out.println("FK: " + t_child + " -> " + t_parent);
 
 
             BoolExpr childExists = z3_ctx.mkGt((ArithExpr) tableFunc.apply(t_child), z3_ctx.mkInt(0));
@@ -122,7 +141,7 @@ public class UExpr2SMT {
             List<BoolExpr> columnMatches = new ArrayList<>();
 
             for (String colName : keyColumns) {
-                FuncDecl colFunc = getOrCreateAttribute(colName);
+                FuncDecl colFunc = getOrCreateAttribute(colName, false);
                 BoolExpr match = z3_ctx.mkEq(
                         z3_ctx.mkApp(colFunc, t1),
                         z3_ctx.mkApp(colFunc, t2)
@@ -227,7 +246,9 @@ public class UExpr2SMT {
             generateUniqueAxioms(table.getTableName(), rel);
             generateFKAxioms(table.getTableName(), rel);
         }
-        ArithExpr f = (ArithExpr) rel.apply(tuple_stack.peek());
+        // Look it up into the map
+        Expr t = tuple_map.get(table.getTupleVar());
+        ArithExpr f = (ArithExpr) rel.apply(t);
         System.out.println("Func Apply : " + f.toString());
         return f;
     }
@@ -246,25 +267,33 @@ public class UExpr2SMT {
         if (childUexpr.kind() == UExprKind.SUMMATION) {
             UExprSummation sumUexpr = (UExprSummation) childUexpr;
             System.out.println("Bounded Vars " + sumUexpr.getBoundVars());
-            // XXX(mfd) : For now we assume that the unbounded sum ranges over a single tuple.
-            assert sumUexpr.getBoundVars().size() == 1;
-            ///  IMPORTANT : before we do the transformation we need to signal what is the
-            ///  current tuple variable that is used.
-            String boundVar = sumUexpr.boundVars.toArray(new String[0])[0];
-            Expr new_scope_tuple = null;
-            if (tuple_map.containsKey(boundVar)) {
-                new_scope_tuple = tuple_map.get(boundVar);
-            } else {
-                new_scope_tuple = z3_ctx.mkConst(boundVar, tuple_sort);
+            // Add all the bound variables to the tuple_map
+            Expr[] bound_vars = new Expr[sumUexpr.boundVars.size()];
+            int i = 0;
+            for (String boundVarName : sumUexpr.getBoundVars()) {
+                assert(!tuple_map.containsKey(boundVarName));
+                Expr boundTuple = z3_ctx.mkConst(boundVarName, tuple_sort);
+                bound_vars[i++] = boundTuple;
+                tuple_map.put(boundVarName, boundTuple);
             }
-            tuple_stack.push(new_scope_tuple);
+            // HACKY(mfd) : Need to change this later.
+            if (sumUexpr.getBoundVars().size() == 1) {
+                tuple_stack.push(bound_vars[0]);
+            }
             // Print the sum body
             System.out.println("Sum Body: " + sumUexpr.getBody().toString());
             // TODO(mfd) : We need to return the expression as a Bool Expression.
             BoolExpr sumBody = translate2Bool(sumUexpr.getBody());
-            tuple_stack.pop();
+            // Remove the tuple variable from the map.
+            for (String boundVarName : sumUexpr.boundVars) {
+                assert tuple_map.containsKey(boundVarName);
+                tuple_map.remove(boundVarName);
+            }
+            if (sumUexpr.getBoundVars().size() == 1) {
+                tuple_stack.push(bound_vars[0]);
+            }
             System.out.println("Sum Body: " + sumBody.toString());
-            BoolExpr z3_cond = z3_ctx.mkExists(new Expr[]{new_scope_tuple}, sumBody, 1, null, null, null, null);
+            BoolExpr z3_cond = z3_ctx.mkExists(bound_vars, sumBody, 1, null, null, null, null);
             ArithExpr res = Z3_Bool2Arith(z3_cond);
             System.out.println("Distinct: " + res.toString());
             return res;
@@ -298,13 +327,44 @@ public class UExpr2SMT {
                 throw new UnsupportedOperationException("Should carefully handle the change of scope here");
                 //return translate(uexpr.children().get(0));
             case NOT:
-                return (ArithExpr) z3_ctx.mkITE(z3_ctx.mkEq(translate(uexpr.children().get(0)), z3_ctx.mkInt(0)), z3_ctx.mkInt(1), z3_ctx.mkInt(0));
+                System.out.println("Not: " + uexpr.children().get(0).toString());
+                return (ArithExpr) z3_ctx.mkITE(z3_ctx.mkGt(translate(uexpr.children().get(0)), z3_ctx.mkInt(0)), z3_ctx.mkInt(0), z3_ctx.mkInt(1));
             case IS_NULL_PREDICATE:
                 return transformIsNullPredicate((UExprIsNullColPredicate) uexpr);
+            case CONCAT_PREDICATE:
+                return transformConcatPredicate((UExprPredicateConcat) uexpr);
             default:
                 throw new UnsupportedOperationException("Unsupported UExpr: " + uexpr.toString());
         }
         // return null;
+    }
+
+    private ArithExpr transformSummation(UExprSummation uexpr) {
+        // First we need to add the bound variables.
+        // Some sanity checks.
+        uexpr.boundVars.forEach(boundVar -> {
+           // Make sure the tuple variable is not already in the stack.
+           assert (!tuple_stack.contains(tuple_map.get(boundVar)));
+        });
+        uexpr.boundVars.forEach(boundVar -> {
+            // create a new tuple Sort
+            Expr boundTuple = z3_ctx.mkConst(boundVar, tuple_sort);
+            bound_vars.add(boundTuple);
+        });
+        System.exit(0);
+        return null;
+    }
+
+    private BoolExpr transformConcatPredicate2Bool(UExprPredicateConcat uexpr) {
+        Expr t0 = tuple_map.get(uexpr.t0);
+        Expr t1 = tuple_map.get(uexpr.t1);
+        Expr t = tuple_map.get(uexpr.concatenated_tuple);
+        assert tuple_stack.peek() == t;
+        return z3_ctx.mkEq(t, z3_ctx.mkApp(concat, t0, t1));
+    }
+
+    private ArithExpr transformConcatPredicate(UExprPredicateConcat uexpr) {
+        return Z3_Bool2Arith(transformConcatPredicate2Bool(uexpr));
     }
 
     private ArithExpr transformIsNullPredicate(UExprIsNullColPredicate uexpr) {
@@ -316,21 +376,7 @@ public class UExpr2SMT {
      * to implement the
      */
     private ArithExpr transformRawEqPredicate(UExprRawPredicate uexpr) {
-        assert tuple_stack.size() >= 2;
-        Expr t = tuple_stack.get(tuple_stack.size() - 2);
-        Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
-        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName);
-        Expr lhs_expr = null;
-        if (uexpr.tupleExpr.isRawTuple) {
-            lhs_expr = t;
-        } else {
-            // Make a function call to the tuple variable.
-            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName);
-            lhs_expr = f.apply(t);
-        }
-        BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
-        // TODO(mfd) : Create a helper Bool2ArithExpr function.
-        return Z3_Bool2Arith(z3_cond);
+        return Z3_Bool2Arith(transformRawEqPredicate2Bool(uexpr));
     }
 
     BoolExpr trandformTable2Bool(UExprTable uexpr) {
@@ -377,20 +423,18 @@ public class UExpr2SMT {
     }
 
     private BoolExpr transformRawEqPredicate2Bool(UExprRawPredicate uexpr) {
-        assert tuple_stack.size() >= 2;
-        Expr t = tuple_stack.get(tuple_stack.size() - 2);
-        Expr t1 = tuple_stack.get(tuple_stack.size() - 1);
-        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName);
+        Expr t = tuple_map.get(uexpr.tupleExpr.tupleName);
+        Expr t1 = tuple_map.get(uexpr.tupleName);
+        FuncDecl attr = getOrCreateAttribute(uexpr.attributeName, true);
         Expr lhs_expr = null;
         if (uexpr.tupleExpr.isRawTuple) {
             lhs_expr = t;
         } else {
             // Make a function call to the tuple variable.
-            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName);
+            FuncDecl f = getOrCreateAttribute(uexpr.tupleExpr.attributeName, true);
             lhs_expr = f.apply(t);
         }
         BoolExpr z3_cond = z3_ctx.mkEq(lhs_expr, z3_ctx.mkApp(attr, t1));
-        // TODO(mfd) : Create a helper Bool2ArithExpr function.
         return z3_cond;
     }
 
@@ -401,7 +445,7 @@ BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
         return z3_ctx.mkFalse();
     }
     if (!attributes.containsKey(colName)) {
-        getOrCreateAttribute(colName);
+        getOrCreateAttribute(colName, false);
     }
     FuncDecl nullFunc = null_functions.get(colName);
     return (BoolExpr) z3_ctx.mkApp(nullFunc, t);
@@ -428,10 +472,73 @@ BoolExpr transformIsNullPredicate2Bool(UExprIsNullColPredicate uexpr) {
             case RAW_PREDICATE -> {
                 return transformRawEqPredicate2Bool((UExprRawPredicate) uexpr);
             }
+            case CONCAT_PREDICATE -> {
+                return transformConcatPredicate2Bool((UExprPredicateConcat) uexpr);
+            }
+            case EQUIJOIN_PREDICATE -> {
+                return transformEquiJoinPredicate2Bool((UExprEquiJoinPredicate) uexpr);
+            }
+            case NOT -> {
+                return (BoolExpr) z3_ctx.mkITE(translate2Bool(uexpr.children().get(0)), z3_ctx.mkFalse(), z3_ctx.mkTrue());
+            }
+            case IS_NULL_PREDICATE -> {
+                return transformIsNullPredicate2Bool((UExprIsNullColPredicate) uexpr);
+            }
+            ///  HACKY(mfd) : If I find a summation inside a translate as Bool, Then I know that
+            ///  this is equivalent to a summation that is squash, because squash is idempotent.
+            ///  This saves me a lot the hassle of normalizing the UExpr or bringing all sums outside.
+            ///  Although I feel we need to do that at the end.
+            case SUMMATION -> {
+                return transformSummationAsBoolExpr((UExprSummation)uexpr);
+            }
+            case DISTINCT -> {
+                return translate2Bool(uexpr.children().get(0));
+            }
             default -> {
                 throw new UnsupportedOperationException("Translate2Bool Unsupported UExpr: " + uexpr.toString());
             }
         }
+    }
+
+    private BoolExpr transformSummationAsBoolExpr(UExprSummation sumUexpr) {
+        // Add all the bound variables to the tuple_map
+        Expr[] bound_vars = new Expr[sumUexpr.boundVars.size()];
+        int i = 0;
+        for (String boundVarName : sumUexpr.getBoundVars()) {
+            assert(!tuple_map.containsKey(boundVarName));
+            Expr boundTuple = z3_ctx.mkConst(boundVarName, tuple_sort);
+            bound_vars[i++] = boundTuple;
+            tuple_map.put(boundVarName, boundTuple);
+        }
+        // HACKY(mfd) : Need to change this later.
+        if (sumUexpr.getBoundVars().size() == 1) {
+            tuple_stack.push(bound_vars[0]);
+        }
+        // Print the sum body
+        System.out.println("Sum Body: " + sumUexpr.getBody().toString());
+        // TODO(mfd) : We need to return the expression as a Bool Expression.
+        BoolExpr sumBody = translate2Bool(sumUexpr.getBody());
+        // Remove the tuple variable from the map.
+        for (String boundVarName : sumUexpr.boundVars) {
+            assert tuple_map.containsKey(boundVarName);
+            tuple_map.remove(boundVarName);
+        }
+        if (sumUexpr.getBoundVars().size() == 1) {
+            tuple_stack.push(bound_vars[0]);
+        }
+        System.out.println("Sum Body: " + sumBody.toString());
+        BoolExpr z3_cond = z3_ctx.mkExists(bound_vars, sumBody, 1, null, null, null, null);
+        return z3_cond;
+    }
+
+    private BoolExpr transformEquiJoinPredicate2Bool(UExprEquiJoinPredicate uexpr) {
+        Expr t0 = tuple_map.get(uexpr.t0);
+        Expr t1 = tuple_map.get(uexpr.t1);
+        FuncDecl attr0 = getOrCreateAttribute(uexpr.a0, false);
+        FuncDecl attr1 = getOrCreateAttribute(uexpr.a1, false);
+        Expr lhs_expr = z3_ctx.mkApp(attr0, t0);
+        Expr rhs_expr = z3_ctx.mkApp(attr1, t1);
+        return z3_ctx.mkEq(lhs_expr, rhs_expr);
     }
 
 }

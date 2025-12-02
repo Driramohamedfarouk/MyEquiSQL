@@ -22,9 +22,7 @@ public class UExprEquiJoinPredicate implements UExpr {
     }
 
     @Override
-    public UExprKind kind() {
-        return null;
-    }
+    public UExprKind kind() { return UExprKind.EQUIJOIN_PREDICATE; }
 
     @Override
     public List<UExpr> children() {
